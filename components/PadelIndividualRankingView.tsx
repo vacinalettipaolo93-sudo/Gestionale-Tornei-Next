@@ -111,6 +111,10 @@ type MasterResultFormState = {
 const generateId = (prefix: string) => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 const PADEL_VENUE = 'Paitone Arena';
 const PADEL_FIELDS = ['Campo 1', 'Campo 2', 'Campo 3'];
+const PADEL_START_TIMES = Array.from({ length: 28 }, (_, index) => {
+  const minutes = 8 * 60 + index * 30;
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+});
 
 export const PadelBookingFields = ({ location, field, legacyMatch, onChange }: {
   location: string;
@@ -161,6 +165,38 @@ const toDateTimeLocalValue = (value?: string) => {
   return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
 };
 
+export const isAllowedPadelBookingTime = (value: string, legacyScheduledTime?: string) =>
+  PADEL_START_TIMES.includes(value.slice(11))
+  || (!!legacyScheduledTime && value === toDateTimeLocalValue(legacyScheduledTime));
+
+export const PadelBookingDateTime = ({ value, legacyScheduledTime, onChange }: {
+  value: string;
+  legacyScheduledTime?: string;
+  onChange: (value: string) => void;
+}) => {
+  const [date = '', time = ''] = value.split('T');
+  const legacyValue = toDateTimeLocalValue(legacyScheduledTime);
+  const [legacyDate, legacyTime] = legacyValue.split('T');
+  const showLegacyTime = date === legacyDate && legacyTime && !PADEL_START_TIMES.includes(legacyTime);
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      <label className="text-sm text-text-secondary">Data partita
+        <input type="date" value={date} onChange={event => {
+          const nextDate = event.target.value;
+          onChange(`${nextDate}T${showLegacyTime && nextDate !== legacyDate ? '' : time}`);
+        }} className="mt-1 w-full bg-primary border border-tertiary rounded-lg p-2 text-text-primary" />
+      </label>
+      <label className="text-sm text-text-secondary">Orario di inizio (durata 1 ora e 30 minuti)
+        <select value={time} onChange={event => onChange(`${date}T${event.target.value}`)} className="mt-1 w-full bg-primary border border-tertiary rounded-lg p-2 text-text-primary">
+          <option value="">Seleziona orario</option>
+          {PADEL_START_TIMES.map(start => <option key={start} value={start}>{start}</option>)}
+          {showLegacyTime && <option value={legacyTime}>{legacyTime} (prenotazione esistente)</option>}
+        </select>
+      </label>
+    </div>
+  );
+};
+
 const createInitialMatchForm = (): MatchFormState => ({
   mode: 'booking',
   editingMatchId: null,
@@ -170,7 +206,7 @@ const createInitialMatchForm = (): MatchFormState => ({
   team2Player2Id: '',
   score1: '',
   score2: '',
-  completedAt: toDateTimeLocalValue(new Date().toISOString()),
+  completedAt: `${toDateTimeLocalValue(new Date().toISOString()).slice(0, 10)}T`,
   location: PADEL_VENUE,
   field: '',
   error: null,
@@ -433,7 +469,9 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
       team2Player2Id: team2PlayerIds[1] ?? '',
       score1: match.score1 !== null ? String(match.score1) : '',
       score2: match.score2 !== null ? String(match.score2) : '',
-      completedAt: toDateTimeLocalValue(match.completedAt ?? match.scheduledTime ?? new Date().toISOString()),
+      completedAt: mode === 'booking'
+        ? toDateTimeLocalValue(match.scheduledTime) || `${toDateTimeLocalValue(new Date().toISOString()).slice(0, 10)}T`
+        : toDateTimeLocalValue(match.completedAt ?? match.scheduledTime ?? new Date().toISOString()),
       location: match.location || (mode === 'booking' ? PADEL_VENUE : ''),
       field: match.field ?? '',
       error: null,
@@ -450,9 +488,15 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
     if (!isOrganizer && (!loggedInPlayerId || !ids.includes(loggedInPlayerId))) {
       return 'Puoi registrare solo partite in cui sei presente.';
     }
+    if (matchForm.mode === 'booking' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(matchForm.completedAt)) {
+      return 'Seleziona la data e l’orario della partita.';
+    }
     if (!matchForm.completedAt) return 'Inserisci la data della partita.';
     if (Number.isNaN(new Date(matchForm.completedAt).getTime())) return 'Inserisci una data valida.';
     if (matchForm.mode === 'booking') {
+      if (!isAllowedPadelBookingTime(matchForm.completedAt, editingSnapshot.current?.scheduledTime)) {
+        return 'Seleziona un orario di inizio tra le 08:00 e le 21:30, ogni mezz’ora.';
+      }
       if (new Date(matchForm.completedAt).getTime() <= Date.now()) return 'Seleziona una data e un orario futuri.';
       if (!matchForm.field) return 'Seleziona il campo della partita.';
       const preservesLegacyBooking = matchForm.editingMatchId
@@ -1268,10 +1312,15 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                 {matchForm.mode === 'result' && <MatchScoreFields names={[getPairNameByIds(previewTeam1, playerMap) || 'Coppia 1', getPairNameByIds(previewTeam2, playerMap) || 'Coppia 2']}
                   scores={[matchForm.score1, matchForm.score2]} disabled={isSavingMatch}
                   onChange={(side, value) => setMatchForm(previous => ({ ...previous, [side === 0 ? 'score1' : 'score2']: value, error: null }))} />}
+                {matchForm.mode === 'booking' ? (
+                  <PadelBookingDateTime value={matchForm.completedAt} legacyScheduledTime={editingSnapshot.current?.scheduledTime}
+                    onChange={value => setMatchForm(previous => ({ ...previous, completedAt: value, error: null }))} />
+                ) : (
                   <div>
                     <label className="block text-xs font-semibold text-text-secondary mb-1">Data partita</label>
                     <input type="datetime-local" value={matchForm.completedAt} onChange={event => setMatchForm(previous => ({ ...previous, completedAt: event.target.value, error: null }))} className="w-full bg-primary border border-tertiary rounded-lg p-2 text-text-primary" />
-                </div>
+                  </div>
+                )}
                 {matchForm.mode === 'booking' && (
                   <PadelBookingFields location={matchForm.location} field={matchForm.field} legacyMatch={editingSnapshot.current}
                     onChange={(key, value) => setMatchForm(previous => ({ ...previous, [key]: value, ...(key === 'location' ? { field: '' } : {}), error: null }))} />

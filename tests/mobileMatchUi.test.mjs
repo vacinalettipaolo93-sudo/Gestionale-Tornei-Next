@@ -40,7 +40,7 @@ const loadModule = async name => import(pathToFileURL(path.join(temporary, `${na
 const load = async name => (await loadModule(name)).default;
 const MatchList = await load('MatchList');
 const PadelIndividualRankingView = await load('PadelIndividualRankingView');
-const { PadelBookingFields } = await loadModule('PadelIndividualRankingView');
+const { PadelBookingFields, PadelBookingDateTime, isAllowedPadelBookingTime } = await loadModule('PadelIndividualRankingView');
 const GroupManagement = await load('GroupManagement');
 const TournamentTabBar = await load('TournamentTabBar');
 const { RankingMatchFinder } = await loadModule('MatchFinder');
@@ -202,6 +202,36 @@ test('Padel booking offers the three Paitone courts while retaining legacy booki
   assert.match(legacy, /value="Campo storico" selected/);
   const moved = renderFields({ location: 'Paitone Arena', field: '', legacyMatch });
   assert.doesNotMatch(moved, /value="Campo storico"/);
+});
+
+test('Padel bookings offer half-hour starts from 08:00 through 21:30 and retain existing unusual times', () => {
+  const legacyScheduledTime = new Date(2035, 5, 3, 19, 10).toISOString();
+  const renderDateTime = (value, legacy) => renderToStaticMarkup(React.createElement(PadelBookingDateTime, {
+    value, legacyScheduledTime: legacy, onChange() {},
+  }));
+  const fresh = renderDateTime('2035-06-03T');
+  const options = [...fresh.matchAll(/<option value="([^"]*)"/g)].map(match => match[1]);
+  const expected = [''];
+  for (let minutes = 8 * 60; minutes <= 21 * 60 + 30; minutes += 30) {
+    expected.push(`${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`);
+  }
+  assert.deepEqual(options, expected);
+  assert.match(fresh, /durata 1 ora e 30 minuti/);
+  assert.match(renderDateTime('2035-06-03T19:10', legacyScheduledTime), /value="19:10" selected[^>]*>19:10 \(prenotazione esistente\)/);
+  assert.doesNotMatch(renderDateTime('2035-06-04T', legacyScheduledTime), /value="19:10"/);
+  for (const time of expected.slice(1)) assert.equal(isAllowedPadelBookingTime(`2035-06-03T${time}`), true);
+  for (const time of ['07:30', '19:10', '22:00']) assert.equal(isAllowedPadelBookingTime(`2035-06-03T${time}`), false);
+  assert.equal(isAllowedPadelBookingTime('2035-06-03T19:10', legacyScheduledTime), true);
+  assert.equal(isAllowedPadelBookingTime('2035-06-04T19:10', legacyScheduledTime), false);
+
+  let changed;
+  const fields = PadelBookingDateTime({
+    value: '2035-06-03T19:10', legacyScheduledTime, onChange: value => { changed = value; },
+  }).props.children;
+  fields[0].props.children[1].props.onChange({ target: { value: '2035-06-04' } });
+  assert.equal(changed, '2035-06-04T');
+  fields[1].props.children[1].props.onChange({ target: { value: '19:30' } });
+  assert.equal(changed, '2035-06-03T19:30');
 });
 
 test('Padel bookings include partners, court information and club contacts without unrelated matches', () => {
