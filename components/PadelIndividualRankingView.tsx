@@ -3,6 +3,7 @@ import { useSectionScroll } from './useSectionScroll';
 import MatchScoreFields from './MatchScoreFields';
 import CenteredDialog from './CenteredDialog';
 import PadelIndividualPlayerProfile from './PadelIndividualPlayerProfile';
+import TournamentTabBar from './TournamentTabBar';
 import { getOpponentBandRowClass, OPPONENT_BAND_STYLES } from '../utils/rankingPresentation';
 import { validateMatchScores } from '../utils/tournamentResults';
 import { assertRankingMatchUnchanged } from '../utils/rankingChanges';
@@ -1031,18 +1032,22 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
 
   return (
     <div ref={sectionRef} className="min-w-0 space-y-4 sm:space-y-6 scroll-mt-4">
-      <div className="bg-secondary rounded-xl shadow-lg p-4 sm:p-6">
+      <div className="overflow-hidden rounded-2xl border border-tertiary/40 bg-gradient-to-br from-secondary via-secondary to-primary/70 p-4 shadow-lg sm:p-6">
         <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
           <div>
             <h2 className="text-2xl sm:text-3xl font-bold text-accent">{title ?? PADEL_INDIVIDUAL_RANKING_NAME}</h2>
             <p className="text-text-secondary mt-1">{description ?? 'Paitone Arena League con partner liberi, bonus e Master finale.'}</p>
           </div>
-          <div className="text-sm text-text-secondary">
+          <div className="inline-flex w-fit items-center rounded-full border border-tertiary/50 bg-primary/50 px-3 py-1.5 text-xs font-semibold text-text-secondary sm:text-sm">
             {confirmedPlayers.length} partecipanti • {visibleMatches.length} partite registrate
           </div>
         </div>
-        <nav className="mt-4 sm:mt-6 bg-primary/60 rounded-lg p-2 sm:p-3 flex flex-wrap gap-1.5 sm:gap-2">
-          {([
+        <TournamentTabBar
+          className="mt-4 sm:mt-6"
+          ariaLabel="Sezioni Paitone Arena League"
+          activeTab={activeTab}
+          onSelect={setActiveTab}
+          tabs={([
             ['ranking', 'Ranking'],
             ['matches', 'Partite'],
             ['master', 'Master finale'],
@@ -1050,49 +1055,41 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
             ['rules', 'Regolamento'],
             ...(isOrganizer ? [['settings', 'Impostazioni'] as [ActiveTab, string]] : []),
             ['players', 'Giocatori'],
-          ] as Array<[ActiveTab, string]>).map(([tab, label]) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-3 py-1.5 sm:px-4 sm:py-2 rounded-full text-xs sm:text-sm font-semibold transition-colors ${activeTab === tab ? 'bg-accent text-white' : 'bg-tertiary hover:bg-tertiary/90 text-text-primary'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
+          ] as Array<[ActiveTab, string]>).map(([id, label]) => ({ id, label }))}
+        />
       </div>
 
       {activeTab === 'ranking' && (
         <div className="space-y-4 sm:space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-            <div className="bg-secondary rounded-xl p-5 shadow-lg">
+            <div className="rounded-2xl border border-tertiary/40 bg-gradient-to-br from-secondary to-primary/50 p-4 shadow-lg sm:p-5">
               <div className="text-sm text-text-secondary">Leader attuale</div>
               <div className="text-xl font-bold mt-2">{awards.rankingKing?.player.name ?? 'Nessuno'}</div>
               <div className="text-accent font-semibold mt-1">{awards.rankingKing?.points ?? 0} pt</div>
             </div>
-            <div className="bg-secondary rounded-xl p-5 shadow-lg">
+            <div className="rounded-2xl border border-tertiary/40 bg-gradient-to-br from-secondary to-primary/50 p-4 shadow-lg sm:p-5">
               <div className="text-sm text-text-secondary">Master finale</div>
               <div className="text-xl font-bold mt-2">{autoQualifiedIds.length}/{effectiveConfig.masterSize} qualificati</div>
               <div className="text-text-secondary mt-1">Top {effectiveConfig.masterSize} con almeno {effectiveConfig.masterMinMatches} partite.</div>
             </div>
-            <div className="bg-secondary rounded-xl p-5 shadow-lg">
+            <div className="rounded-2xl border border-tertiary/40 bg-gradient-to-br from-secondary to-primary/50 p-4 shadow-lg sm:p-5">
               <div className="text-sm text-text-secondary">Partite in programma</div>
               <div className="text-xl font-bold mt-2">{visibleMatches.filter(match => match.status === 'scheduled').length}</div>
               <div className="text-text-secondary mt-1">Prenotazioni attive nel calendario ranking.</div>
             </div>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-            <div className="bg-secondary rounded-xl p-5 shadow-lg">
+            <div className="rounded-2xl border border-tertiary/40 bg-gradient-to-br from-secondary to-primary/50 p-4 shadow-lg sm:p-5">
               <div className="text-sm text-text-secondary">Premio fedeltà</div>
               <div className="text-xl font-bold mt-2">{awards.fidelityLeaders.map(entry => entry.player.name).join(', ') || 'Nessuno'}</div>
               <div className="text-text-secondary mt-1">Più partite giocate</div>
             </div>
-            <div className="bg-secondary rounded-xl p-5 shadow-lg">
+            <div className="rounded-2xl border border-tertiary/40 bg-gradient-to-br from-secondary to-primary/50 p-4 shadow-lg sm:p-5">
               <div className="text-sm text-text-secondary">Social player</div>
               <div className="text-xl font-bold mt-2">{awards.socialLeaders.map(entry => entry.player.name).join(', ') || 'Nessuno'}</div>
               <div className="text-text-secondary mt-1">Più compagni diversi</div>
             </div>
-            <div className="bg-secondary rounded-xl p-5 shadow-lg">
+            <div className="rounded-2xl border border-tertiary/40 bg-gradient-to-br from-secondary to-primary/50 p-4 shadow-lg sm:p-5">
               <div className="text-sm text-text-secondary">Coppia campione</div>
               <div className="text-xl font-bold mt-2">
                 {awards.championPair ? getPadelIndividualPairName(awards.championPair, playerMap) : 'Master non concluso'}
@@ -1102,17 +1099,17 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
           </div>
 
           {renderClubContacts()}
-          <div className="bg-secondary rounded-xl shadow-lg p-4 sm:p-5 space-y-4">
+          <div className="bg-secondary rounded-2xl border border-tertiary/40 shadow-lg p-4 sm:p-5 space-y-4">
             <div>
               <h3 className="text-lg font-bold text-accent">Ricerca e filtri ranking</h3>
               <p className="text-sm text-text-secondary mt-1">Cerca giocatori per nome, filtra per punti e disponibilità.</p>
             </div>
-            <div className="flex gap-2 items-end">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
               <label className="flex-1 text-xs font-semibold text-text-secondary">
                 Cerca giocatore
                 <input type="search" value={rankingSearchInput} onChange={event => setRankingSearchInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') setRankingSearch(rankingSearchInput); }} placeholder="Nome o ID giocatore" className="mt-1 w-full bg-primary border border-tertiary rounded-lg px-3 py-2 text-sm text-text-primary" />
               </label>
-              <button type="button" onClick={() => setRankingSearch(rankingSearchInput)} className="px-4 py-2 rounded-lg bg-accent text-primary font-semibold text-sm">OK</button>
+              <button type="button" onClick={() => setRankingSearch(rankingSearchInput)} className="w-full px-4 py-2 rounded-lg bg-gradient-to-r from-indigo-500 to-purple-500 text-white font-semibold text-sm shadow-sm sm:w-auto">Cerca</button>
             </div>
             <div>
               <div className="flex items-center justify-between mb-2 text-xs font-semibold">
@@ -1152,7 +1149,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
               <p className="mt-2">#{currentPlayerRankingEntry.rank} · {currentPlayerRankingEntry.player.name} · {currentPlayerRankingEntry.points} pt</p>
             </div>
           )}
-          <div className="bg-secondary rounded-xl shadow-lg p-4 sm:p-6 space-y-4">
+          <div className="bg-secondary rounded-2xl border border-tertiary/40 shadow-lg p-4 sm:p-6 space-y-4">
             {currentPlayerRankingEntry && (
               <div className="space-y-2 text-xs text-text-secondary">
                 <div className="flex flex-wrap items-center gap-3">
@@ -1168,7 +1165,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
             )}
             <div className="sm:hidden space-y-3">
               {filteredRanking.map(entry => (
-                <article key={entry.player.id} className={`rounded-xl border border-tertiary/40 p-4 space-y-3 ${getPlayerRowClass(entry)}`}>
+                <article key={entry.player.id} className={`rounded-2xl border border-tertiary/50 p-4 shadow-sm space-y-3 ${getPlayerRowClass(entry)}`}>
                   <div className="flex items-start gap-3">
                     <img src={entry.player.avatar} alt="" className="w-10 h-10 rounded-full object-cover" />
                     <div className="min-w-0 flex-1">
@@ -1179,10 +1176,10 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                     <strong className="text-accent shrink-0">{entry.points} pt</strong>
                   </div>
                   {renderPlayerTrend(entry.player.id)}
-                  <div className="grid grid-cols-3 gap-2 text-sm">
-                    <div>Partite <strong>{entry.matchesPlayed}</strong></div>
-                    <div>Vinte <strong>{entry.wins}</strong></div>
-                    <div>Perse <strong>{entry.losses}</strong></div>
+                  <div className="grid grid-cols-3 gap-2 text-center text-xs sm:text-sm">
+                    <div className="rounded-xl bg-primary/60 p-2 text-text-secondary">Partite<strong className="mt-1 block text-base text-text-primary">{entry.matchesPlayed}</strong></div>
+                    <div className="rounded-xl bg-green-500/10 p-2 text-green-300">Vinte<strong className="mt-1 block text-base">{entry.wins}</strong></div>
+                    <div className="rounded-xl bg-red-500/10 p-2 text-red-300">Perse<strong className="mt-1 block text-base">{entry.losses}</strong></div>
                   </div>
                   <div className="text-xs text-text-secondary">
                     Presenza +{entry.participationBonus} pt · Game +{entry.wonGamesBonus} pt · {entry.distinctPartners} compagni diversi
@@ -1344,7 +1341,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-xl border border-tertiary/40 bg-primary/30 p-4 space-y-3">
+              <div className="rounded-2xl border border-tertiary/50 bg-gradient-to-br from-primary/60 to-secondary/70 p-4 shadow-sm space-y-3">
                 <div className="text-sm font-semibold text-text-secondary uppercase tracking-wide">Anteprima fascia</div>
                 {previewInfo ? (
                   <>
@@ -1386,22 +1383,22 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
           </fieldset>
           </CenteredDialog>}
 
-          <section aria-label="Partite ranking" className="bg-secondary rounded-xl shadow-lg p-4 sm:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Filtra partite">
+          <section aria-label="Partite ranking" className="bg-secondary rounded-2xl border border-tertiary/40 shadow-lg p-4 sm:p-6 space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="tournament-tab-scroll -mx-1 flex gap-2 overflow-x-auto overscroll-x-contain px-1 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0" role="group" aria-label="Filtra partite">
                 {([
                   ['booked', isOrganizer ? 'Partite prenotate' : 'Le mie partite prenotate'],
                   ...(!isOrganizer ? [['completed_mine', 'Le mie partite completate']] : []),
                   ['all', 'Tutte le partite'],
                 ] as Array<[PadelIndividualMatchesTab, string]>).map(([tab, label]) => (
                   <button key={tab} type="button" aria-pressed={matchesSubTab === tab} onClick={() => { setMatchesSubTab(tab); setSelectedMatchId(null); }}
-                    className={`px-3 py-2 text-sm font-semibold rounded-full ${matchesSubTab === tab ? 'bg-accent text-white' : 'bg-tertiary text-text-primary'}`}>{label}</button>
+                    className={`min-h-11 shrink-0 whitespace-nowrap rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${matchesSubTab === tab ? 'border-accent/40 bg-gradient-to-r from-indigo-500 to-purple-500 text-white shadow-sm' : 'border-tertiary/50 bg-primary/60 text-text-secondary'}`}>{label}</button>
                 ))}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
                 {renderClubContacts()}
                 <button type="button" disabled={(!isOrganizer && !currentPlayer) || isSavingMatch} onClick={() => openBooking()}
-                  className="bg-accent text-white px-4 py-2 rounded-lg font-bold disabled:opacity-50">Crea partita</button>
+                  className="min-h-11 w-full rounded-xl bg-gradient-to-r from-indigo-500 to-purple-500 px-4 py-2 font-bold text-white shadow-sm disabled:opacity-50 sm:w-auto">Crea partita</button>
               </div>
             </div>
             <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -1417,8 +1414,8 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
             <div className="sm:hidden space-y-3">
               {visibleMatchCards.map(({ match, breakdown, team1Name, team2Name, favoriteLabel }) => {
                 return (
-                  <div key={match.id} className="rounded-xl border border-tertiary/40 bg-primary/30 p-4 space-y-3">
-                    <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
+                  <div key={match.id} className="rounded-2xl border border-tertiary/50 bg-gradient-to-br from-primary/60 to-secondary/70 p-4 shadow-sm space-y-3">
+                    <div className="flex flex-col gap-3">
                       <div>
                         <div className="font-semibold text-text-primary">{team1Name} vs {team2Name}</div>
                         <div className="text-sm text-text-secondary mt-1">{formatDateTime(match.completedAt ?? match.scheduledTime)}</div>
@@ -1427,7 +1424,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                         {match.status === 'completed' && <div className="text-sm font-semibold mt-1">{match.score1} - {match.score2}</div>}
                         {renderMatchPoints(match)}
                       </div>
-                      {renderMatchActions(match)}
+                      <div className="[&_button]:min-h-11 [&_button]:flex-1 [&_button]:justify-center">{renderMatchActions(match)}</div>
                     </div>
                     {renderMatchContacts(match)}
                     {breakdown && (
@@ -1512,7 +1509,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
             </div>
           </div>
 
-          <div className="bg-secondary rounded-xl shadow-lg p-5 space-y-4">
+          <div className="bg-secondary rounded-2xl border border-tertiary/40 shadow-lg p-4 sm:p-5 space-y-4">
             <div>
               <h3 className="text-lg font-bold text-accent">Giocatori qualificati al Master</h3>
               <p className="text-sm text-text-secondary">Top {effectiveConfig.masterSize} con almeno {effectiveConfig.masterMinMatches} partite giocate.</p>
@@ -1533,7 +1530,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
           </div>
 
           {isOrganizer && (
-            <div className="bg-secondary rounded-xl shadow-lg p-5 space-y-4">
+            <div className="bg-secondary rounded-2xl border border-tertiary/40 shadow-lg p-4 sm:p-5 space-y-4">
               <div>
                 <h3 className="text-lg font-bold text-accent">Forma le coppie del Master</h3>
                 <p className="text-sm text-text-secondary">Seleziona manualmente le coppie usando solo i qualificati correnti.</p>
@@ -1562,7 +1559,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
           )}
 
           {masterMatches.length > 0 && (
-            <div className="bg-secondary rounded-xl shadow-lg p-5 space-y-4">
+            <div className="bg-secondary rounded-2xl border border-tertiary/40 shadow-lg p-4 sm:p-5 space-y-4">
               <div>
                 <h3 className="text-lg font-bold text-accent">Tabellone Master</h3>
                 <p className="text-sm text-text-secondary">La coppia campione corrisponde ai vincitori della finale Master.</p>
@@ -1877,7 +1874,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
           </div>
 
           {isOrganizer && (
-            <div className="bg-secondary rounded-xl shadow-lg p-5">
+            <div className="bg-secondary rounded-2xl border border-tertiary/40 shadow-lg p-4 sm:p-5">
               <div className="mb-4">
                 <h3 className="text-lg font-bold text-accent">Disponibilità partecipanti</h3>
                 <p className="text-sm text-text-secondary">Gli organizzatori possono consultare e gestire la disponibilità secondo il modello già usato nel ranking estivo.</p>
@@ -1919,7 +1916,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
       )}
 
       {activeTab === 'settings' && isOrganizer && (
-        <div className="bg-secondary rounded-xl shadow-lg p-5 space-y-5">
+        <div className="bg-secondary rounded-2xl border border-tertiary/40 shadow-lg p-4 sm:p-5 space-y-5">
           <div>
             <h3 className="text-lg font-bold text-accent">Impostazioni Paitone Arena League</h3>
             <p className="text-sm text-text-secondary">Personalizza punti, fasce, bonus e requisiti Master mantenendo i default ufficiali come base.</p>
@@ -2057,7 +2054,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
       )}
 
       {activeTab === 'rules' && (
-        <div className="bg-secondary rounded-xl shadow-lg p-5 space-y-4">
+        <div className="bg-secondary rounded-2xl border border-tertiary/40 shadow-lg p-4 sm:p-5 space-y-4">
           <div>
             <h3 className="text-lg font-bold text-accent">Regole Paitone Arena League</h3>
             <p className="text-sm text-text-secondary">Testo promozionale e regole operative sempre allineate alla configurazione Paitone salvata.</p>
@@ -2076,7 +2073,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
       )}
 
       {activeTab === 'players' && (
-        <div className="bg-secondary rounded-xl shadow-lg p-5 space-y-4">
+        <div className="bg-secondary rounded-2xl border border-tertiary/40 shadow-lg p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-bold text-accent">Partecipanti e punti iniziali</h3>
@@ -2088,7 +2085,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
             {confirmedPlayers.map(player => (
-              <div key={player.id} className="rounded-xl border border-tertiary/40 bg-primary/30 p-4">
+              <div key={player.id} className="rounded-2xl border border-tertiary/50 bg-gradient-to-br from-primary/60 to-secondary/70 p-4 shadow-sm">
                 <div className="font-semibold text-text-primary">{player.name}</div>
                 <div className="text-sm text-text-secondary mt-1">Punteggio iniziale: {player.summerRankingStartPoints ?? 0} pt</div>
                 <div className="text-sm text-text-secondary">Partite giocate: {ranking.find(entry => entry.player.id === player.id)?.matchesPlayed ?? 0}</div>

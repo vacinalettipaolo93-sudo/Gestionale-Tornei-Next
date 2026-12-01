@@ -286,6 +286,18 @@ test('Padel compatible-player suggestions appear above the match listing with co
   assert.ok(source.indexOf(suggestions) < source.indexOf('aria-label="Partite ranking"'));
 });
 
+test('Padel ranking navigation and match filters support horizontal touch scrolling', () => {
+  const source = renderToStaticMarkup(React.createElement(PadelIndividualRankingView, {
+    players, rankingData: { slots: [], matches: [], participantIds: players.map(player => player.id) },
+    isOrganizer: false, loggedInPlayerId: 'a', onSaveRankingData: async () => {}, onPlayerContact() {},
+  }));
+  assert.match(source, /aria-label="Sezioni Paitone Arena League"/);
+  assert.match(source, /tournament-tab-scroll flex flex-nowrap snap-x snap-mandatory items-center gap-1\.5 overflow-x-auto overscroll-x-contain/);
+  assert.match(source, /aria-label="Filtra partite"/);
+  assert.match(source, /-mx-1 flex gap-2 overflow-x-auto overscroll-x-contain/);
+  assert.match(source, /bg-gradient-to-r from-indigo-500 to-purple-500/);
+});
+
 test('Padel players tab offers contacts for players with a phone and explains missing numbers', () => {
   globalThis.__padelTestTab = 'players';
   try {
