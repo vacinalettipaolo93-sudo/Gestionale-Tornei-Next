@@ -23,7 +23,7 @@ await build({
         contents: `import React from ${JSON.stringify(require.resolve('react'))};
           export * from ${JSON.stringify(require.resolve('react'))};
           export default React;
-          export const useState = initial => React.useState(initial === 'ranking' ? 'matches' : initial);`,
+          export const useState = initial => React.useState(initial === 'ranking' ? (globalThis.__padelTestTab ?? 'matches') : initial);`,
       }));
       plugin.onResolve({ filter: /\/react\/index\.js$/ }, args => ({ path: args.path, external: true }));
       plugin.onResolve({ filter: /^react(-dom)?\/|^react-dom$/ }, args => ({ path: require.resolve(args.path), external: true }));
@@ -254,4 +254,27 @@ test('Padel compatible-player suggestions appear above the match listing with co
   assert.match(suggestions, /Contatta Player c/);
   assert.match(suggestions, />Sfida<\/button>/);
   assert.ok(source.indexOf(suggestions) < source.indexOf('aria-label="Partite ranking"'));
+});
+
+test('Padel players tab offers contacts for players with a phone and explains missing numbers', () => {
+  globalThis.__padelTestTab = 'players';
+  try {
+    const participants = [
+      { ...players[0], phone: '+39 333 123 4567' },
+      { ...players[1], phone: '' },
+      { ...players[2], status: 'pending', phone: '+39 333 000 0000' },
+    ];
+    const html = renderToStaticMarkup(React.createElement(PadelIndividualRankingView, {
+      players: participants, rankingData: { slots: [], matches: [], participantIds: participants.map(player => player.id) },
+      isOrganizer: false, loggedInPlayerId: 'b', onSaveRankingData: async () => {}, onPlayerContact() {},
+    }));
+    assert.match(html, /href="tel:\+393331234567"/);
+    assert.match(html, /href="https:\/\/wa.me\/393331234567"/);
+    assert.match(html, /aria-label="WhatsApp Player a"/);
+    assert.match(html, />Contatta<\/button>/);
+    assert.match(html, /Player b[\s\S]*Numero non disponibile/);
+    assert.doesNotMatch(html, /Player c/);
+  } finally {
+    delete globalThis.__padelTestTab;
+  }
 });
