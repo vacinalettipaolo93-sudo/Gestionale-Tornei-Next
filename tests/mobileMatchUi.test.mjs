@@ -298,6 +298,55 @@ test('Padel ranking navigation and match filters support horizontal touch scroll
   assert.match(source, /bg-gradient-to-r from-indigo-500 to-purple-500/);
 });
 
+test('Padel availability shows each custom entry and groups confirmed players by effective weekday periods', () => {
+  const participants = [
+    { ...players[0], phone: '+39 333 123 4567' },
+    { ...players[1], phone: '+39 333 555 1234' },
+    players[2],
+    { ...players[3], status: 'pending' },
+  ];
+  const availabilities = {
+    a: { entries: [
+      { id: 'one', status: 'available', days: ['monday'], periods: ['morning'] },
+      { id: 'two', status: 'unavailable', days: ['friday'], periods: [] },
+    ] },
+    b: { entries: [
+      { id: 'one', status: 'available', days: ['monday', 'wednesday'], periods: ['evening'] },
+      { id: 'two', status: 'unavailable', days: ['monday'], periods: [] },
+    ] },
+    c: { dayPeriods: { monday: ['afternoon'] } },
+    d: { dayPeriods: { monday: ['morning'] } },
+  };
+  const render = tab => {
+    globalThis.__padelTestTab = tab;
+    try {
+      return renderToStaticMarkup(React.createElement(PadelIndividualRankingView, {
+        players: participants, rankingData: { slots: [], matches: [], participantIds: participants.map(player => player.id), availabilities },
+        isOrganizer: false, loggedInPlayerId: 'a', onSaveRankingData: async () => {}, onPlayerContact() {},
+      }));
+    } finally { delete globalThis.__padelTestTab; }
+  };
+  const ranking = render('ranking');
+  assert.match(ranking, /2 disponibilità configurate/);
+  assert.match(ranking, /Disponibile: Lunedì · Mattina/);
+  assert.match(ranking, /Non disponibile: Venerdì/);
+  const html = render('availability');
+  assert.ok(html.indexOf('Elenco disponibilità create') < html.indexOf('Giocatori disponibili per giorno'));
+  const section = html.match(/<section aria-label="Disponibilità dei giocatori per giorno"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(section);
+  const monday = section.slice(section.indexOf('>Lunedì '), section.indexOf('>Martedì '));
+  assert.match(monday, /Player a · Tu/);
+  assert.match(monday, /Mattina/);
+  assert.match(monday, /Player c/);
+  assert.match(monday, /Pomeriggio/);
+  assert.doesNotMatch(monday, /Player b|Player d|href="tel:\+393331234567"/);
+  const wednesday = section.slice(section.indexOf('>Mercoledì '), section.indexOf('>Giovedì '));
+  assert.match(wednesday, /Player b/);
+  assert.match(wednesday, /Sera/);
+  assert.match(wednesday, /href="https:\/\/wa.me\/393335551234"/);
+  assert.match(section, /Nessun giocatore disponibile/);
+});
+
 test('Padel players tab offers contacts for players with a phone and explains missing numbers', () => {
   globalThis.__padelTestTab = 'players';
   try {

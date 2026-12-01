@@ -23,6 +23,7 @@ import {
   type SummerRankingRulesConfig,
   type SummerAvailabilityDay,
   type SummerAvailabilityPeriod,
+  type SummerPlayerAvailability,
 } from '../types';
 import { ArrowDownIcon, ArrowUpIcon, PhoneIcon, PlusIcon, WhatsAppIcon } from './Icons';
 import {
@@ -67,6 +68,7 @@ import {
   getAvailabilitySummary,
   getNormalizedDays,
   getNormalizedPeriods,
+  normalizeAvailabilityByDay,
   normalizeAvailabilityEntries,
   matchesRankingAvailability,
   toggleArrayValue,
@@ -162,6 +164,27 @@ const formatDateTime = (value?: string) => {
     hour: '2-digit',
     minute: '2-digit',
   });
+};
+
+const PadelAvailabilitySummary = ({ availability }: { availability?: SummerPlayerAvailability }) => {
+  const summary = getAvailabilitySummary(availability);
+  const entries = normalizeAvailabilityEntries(availability);
+  return (
+    <div className="text-sm space-y-1">
+      <div className={summary.status === 'Non disponibile' ? 'text-red-400' : summary.status === 'Non dichiarata' ? 'text-text-secondary' : 'text-green-400'}>{summary.status}</div>
+      {summary.details && <div className="text-text-secondary">{summary.details}</div>}
+      {entries.length > 1 && (
+        <ul className="space-y-1 text-text-secondary">
+          {entries.map(entry => (
+            <li key={entry.id}>
+              {entry.status === 'available' ? 'Disponibile' : 'Non disponibile'}: {formatAvailabilityDays(entry.days)}
+              {entry.status === 'available' && ` · ${formatAvailabilityPeriods(entry.periods ?? [])}`}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 };
 
 const toDateTimeLocalValue = (value?: string) => {
@@ -455,9 +478,12 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
   const currentPlayer = confirmedPlayers.find(player => player.id === loggedInPlayerId);
   const currentPlayerAvailability = loggedInPlayerId ? rankingData.availabilities?.[loggedInPlayerId] : undefined;
   const isLegacyAvailability = !!currentPlayerAvailability && !(currentPlayerAvailability.entries?.length > 0);
-  const currentAvailabilitySummary = useMemo(
-    () => getAvailabilitySummary(availabilityForm.entries.length > 0 ? { entries: availabilityForm.entries } : undefined),
-    [availabilityForm.entries],
+  const availabilityByPlayer = useMemo(
+    () => confirmedPlayers.map(player => ({
+      player,
+      days: normalizeAvailabilityByDay(rankingData.availabilities?.[player.id]),
+    })),
+    [confirmedPlayers, rankingData.availabilities],
   );
 
   useEffect(() => {
@@ -947,10 +973,8 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
   const getMasterStatus = (entry: typeof ranking[number]) => entry.qualifiedForMaster
     ? 'Qualificato al Master'
     : entry.eligibleForMaster ? 'In corsa per il Master' : `Minimo ${effectiveConfig.masterMinMatches} partite`;
-  const renderAvailability = (playerId: string) => {
-    const summary = getAvailabilitySummary(rankingData.availabilities?.[playerId]);
-    return <div className="text-sm space-y-1"><div className={summary.status === 'Non disponibile' ? 'text-red-400' : summary.status === 'Non dichiarata' ? 'text-text-secondary' : 'text-green-400'}>{summary.status}</div>{summary.details && <div className="text-text-secondary">{summary.details}</div>}</div>;
-  };
+  const renderAvailability = (playerId: string) =>
+    <PadelAvailabilitySummary availability={rankingData.availabilities?.[playerId]} />;
   const openBooking = (opponentId?: string) => {
     resetMatchForm();
     setMatchForm(previous => ({ ...previous, mode: 'booking', team2Player1Id: opponentId ?? '' }));
@@ -1874,8 +1898,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
 
                 <div className="rounded-lg border border-tertiary bg-primary p-4 text-sm text-text-secondary">
                   <div className="font-semibold text-text-primary">Riepilogo tabella</div>
-                  <div className="mt-1">{currentAvailabilitySummary.status}</div>
-                  {currentAvailabilitySummary.details && <div className="mt-1">{currentAvailabilitySummary.details}</div>}
+                  <div className="mt-1"><PadelAvailabilitySummary availability={availabilityForm.entries.length > 0 ? { entries: availabilityForm.entries } : undefined} /></div>
                 </div>
 
                 {availabilityForm.entries.length > 0 && (
@@ -1895,6 +1918,32 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
               </div>
             )}
           </div>
+
+          <section aria-label="Disponibilità dei giocatori per giorno" className="bg-secondary rounded-2xl border border-tertiary/40 shadow-lg p-4 sm:p-5 space-y-4">
+            <div>
+              <h3 className="text-lg font-bold text-accent">Giocatori disponibili per giorno</h3>
+              <p className="text-sm text-text-secondary">Giorni e fasce settimanali dichiarati dai partecipanti confermati: contattali per concordare la partita.</p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {AVAILABILITY_DAYS.map(day => {
+                const available = availabilityByPlayer.filter(({ days }) => days[day.value].length > 0);
+                return (
+                  <div key={day.value} className="rounded-xl border border-tertiary/40 bg-primary/30 p-4 space-y-3">
+                    <h4 className="font-semibold text-text-primary">{day.label} <span className="text-xs text-text-secondary">({available.length})</span></h4>
+                    {available.length === 0 ? (
+                      <p className="text-sm text-text-secondary">Nessun giocatore disponibile.</p>
+                    ) : available.map(({ player, days }) => (
+                      <div key={player.id} className="border-t border-tertiary/40 pt-3 space-y-2">
+                        <div className="font-semibold text-sm text-text-primary">{player.name}{player.id === loggedInPlayerId ? ' · Tu' : ''}</div>
+                        <div className="text-sm text-green-400">{formatAvailabilityPeriods(days[day.value])}</div>
+                        {player.id !== loggedInPlayerId && renderPlayerContacts(player)}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
 
           {isOrganizer && (
             <div className="bg-secondary rounded-2xl border border-tertiary/40 shadow-lg p-4 sm:p-5">
