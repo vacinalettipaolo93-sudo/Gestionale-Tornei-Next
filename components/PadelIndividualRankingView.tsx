@@ -2043,6 +2043,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                 <div className="font-semibold text-text-primary">{player.name}</div>
                 <div className="text-sm text-text-secondary mt-1">Punteggio iniziale: {player.summerRankingStartPoints ?? 0} pt</div>
                 <div className="text-sm text-text-secondary">Partite giocate: {ranking.find(entry => entry.player.id === player.id)?.matchesPlayed ?? 0}</div>
+                <div className="mt-3">{renderPlayerContacts(player)}</div>
               </div>
             ))}
             {confirmedPlayers.length === 0 && <div className="text-sm text-text-secondary">Nessun giocatore confermato nell’evento.</div>}
