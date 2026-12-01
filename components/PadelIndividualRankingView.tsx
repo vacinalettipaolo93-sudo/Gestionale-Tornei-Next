@@ -9,6 +9,12 @@ import { validateMatchScores } from '../utils/tournamentResults';
 import { assertRankingMatchUnchanged } from '../utils/rankingChanges';
 import { RankingMatchFinder } from './MatchFinder';
 import {
+  getSummerRankingScrollTarget,
+  scrollSummerRankingRowIntoView,
+  SUMMER_RANKING_ROW_SCROLL_MARGIN,
+  waitForSummerRankingScrollTarget,
+} from '../utils/summerRankingAutoScroll';
+import {
   type Match,
   type Player,
   type SummerRankingData,
@@ -257,6 +263,9 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('ranking');
   const sectionRef = useSectionScroll(activeTab);
+  const currentPlayerMobileRowRef = useRef<HTMLElement | null>(null);
+  const currentPlayerDesktopRowRef = useRef<HTMLTableRowElement | null>(null);
+  const scrolledPlayerIdRef = useRef<string | null>(null);
   const [isMatchFormOpen, setIsMatchFormOpen] = useState(false);
   const pointsRef = useRef<HTMLDivElement>(null);
   const editingSnapshot = useRef<Match | null>(null);
@@ -342,6 +351,20 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
     getPadelIndividualPlayerHistory(rankingData.matches ?? [], matchBreakdowns, entry.player.id, entry.startingPoints),
   ])), [ranking, rankingData.matches, matchBreakdowns]);
   const currentPlayerRankingEntry = ranking.find(entry => entry.player.id === loggedInPlayerId);
+  const currentPlayerVisible = !!loggedInPlayerId && filteredRanking.some(entry => entry.player.id === loggedInPlayerId);
+  useEffect(() => {
+    if (activeTab !== 'ranking' || !loggedInPlayerId || !currentPlayerVisible || hasActiveRankingFilters || scrolledPlayerIdRef.current === loggedInPlayerId) return;
+
+    return waitForSummerRankingScrollTarget({
+      getTarget: () => getSummerRankingScrollTarget({
+        mobileRow: currentPlayerMobileRowRef.current,
+        desktopRow: currentPlayerDesktopRowRef.current,
+      }),
+      onTargetReady: target => {
+        if (scrollSummerRankingRowIntoView(target)) scrolledPlayerIdRef.current = loggedInPlayerId;
+      },
+    });
+  }, [activeTab, loggedInPlayerId, currentPlayerVisible, hasActiveRankingFilters]);
   const selectedPlayerProfile = useMemo(() => {
     const entry = ranking.find(item => item.player.id === selectedPlayerId);
     if (!entry) return null;
@@ -1165,7 +1188,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
             )}
             <div className="sm:hidden space-y-3">
               {filteredRanking.map(entry => (
-                <article key={entry.player.id} className={`rounded-2xl border border-tertiary/50 p-4 shadow-sm space-y-3 ${getPlayerRowClass(entry)}`}>
+                <article key={entry.player.id} ref={entry.player.id === loggedInPlayerId ? currentPlayerMobileRowRef : undefined} style={entry.player.id === loggedInPlayerId ? { scrollMarginTop: SUMMER_RANKING_ROW_SCROLL_MARGIN } : undefined} className={`rounded-2xl border border-tertiary/50 p-4 shadow-sm space-y-3 ${getPlayerRowClass(entry)}`}>
                   <div className="flex items-start gap-3">
                     <img src={entry.player.avatar} alt="" className="w-10 h-10 rounded-full object-cover" />
                     <div className="min-w-0 flex-1">
@@ -1213,7 +1236,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
               </thead>
               <tbody>
                 {filteredRanking.map(entry => (
-                  <tr key={entry.player.id} className={`border-b border-tertiary/40 last:border-0 align-top transition-colors ${getPlayerRowClass(entry)}`}>
+                  <tr key={entry.player.id} ref={entry.player.id === loggedInPlayerId ? currentPlayerDesktopRowRef : undefined} style={entry.player.id === loggedInPlayerId ? { scrollMarginTop: SUMMER_RANKING_ROW_SCROLL_MARGIN } : undefined} className={`border-b border-tertiary/40 last:border-0 align-top transition-colors ${getPlayerRowClass(entry)}`}>
                     <td className="py-3 pr-3 font-semibold">{entry.rank}</td>
                     <td className="py-3 pr-3">
                       <img src={entry.player.avatar} alt="" className="w-7 h-7 rounded-full object-cover inline-block mr-2" />
