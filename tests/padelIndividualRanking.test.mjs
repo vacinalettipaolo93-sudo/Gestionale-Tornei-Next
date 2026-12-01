@@ -38,6 +38,7 @@ const {
   getPadelIndividualAutoQualifiedPlayerIds,
   getPadelIndividualPlayerHistory,
   getPadelIndividualVisibleMatches,
+  resetPadelIndividualMatchResult,
   normalizePadelIndividualRulesConfig,
 } = await import(padelModuleUrl);
 
@@ -117,7 +118,28 @@ test('match tabs include all four players and expose other bookings only in the 
   }
   assert.equal(getPadelIndividualVisibleMatches(matches, 'booked', true).length, 2);
   assert.equal(getPadelIndividualVisibleMatches(matches, 'booked', false).length, 0);
-  assert.deepEqual(new Set(getPadelIndividualVisibleMatches(matches, 'all', false, 'b').map(match => match.id)), new Set(['own-booking', 'other-booking', 'completed']));
+  assert.deepEqual(new Set(getPadelIndividualVisibleMatches(matches, 'all', false, 'b').map(match => match.id)), new Set(['own-booking', 'other-booking', 'completed', 'pending']));
+});
+
+test('removing a padel result keeps all four players and any existing booking without counting points', () => {
+  const players = ['a', 'b', 'c', 'd'].map(id => createPlayer(id, 1000));
+  const completed = createMatch({ team1: ['a', 'b'], team2: ['c', 'd'], score1: 6, score2: 4, completedAt: '2026-01-10T10:00' });
+  for (const metadata of [{}, { scheduledTime: '2026-01-10T09:00:00Z', location: 'Paitone Arena', field: 'Campo 1' }, { slotId: 'legacy-slot' }]) {
+    const original = { ...completed, ...metadata };
+    const reset = resetPadelIndividualMatchResult(original);
+    assert.equal(reset.status, metadata.scheduledTime || metadata.slotId ? 'scheduled' : 'pending');
+    assert.deepEqual(reset.team1PlayerIds, ['a', 'b']);
+    assert.deepEqual(reset.team2PlayerIds, ['c', 'd']);
+    assert.equal(reset.score1, null);
+    assert.equal(reset.score2, null);
+    assert.equal(reset.completedAt, undefined);
+    assert.equal(reset.monthKey, undefined);
+    for (const [key, value] of Object.entries(metadata)) assert.equal(reset[key], value);
+    assert.equal(original.score1, 6);
+    const ranking = calculatePadelIndividualRanking(players, [reset]);
+    assert.ok(ranking.every(entry => entry.matchesPlayed === 0 && entry.points === 1000));
+    assert.equal(getPadelIndividualVisibleMatches([reset], 'all', false, 'b').length, 1);
+  }
 });
 
 test('player profile progression follows ranking order and includes partner and opponent points', () => {

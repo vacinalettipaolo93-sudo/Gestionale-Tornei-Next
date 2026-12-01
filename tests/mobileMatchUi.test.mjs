@@ -209,5 +209,32 @@ test('Padel bookings include partners, court information and club contacts witho
   assert.match(source, /Annulla prenotazione/);
   assert.match(source, /href="tel:\+393896556476"/);
   assert.match(source, /href="https:\/\/wa.me\/393896556476"/);
+  const matchesSection = source.match(/<section aria-label="Partite ranking"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(matchesSection);
+  for (const label of ['Le mie partite prenotate', 'Le mie partite completate', 'Tutte le partite', 'Contatta circolo', 'Chiama circolo', 'Crea partita']) {
+    assert.ok(matchesSection.includes(label), `${label} stays in the match listing panel`);
+  }
+  for (const heading of ['Stato', 'Slot', 'Partite giocate']) assert.ok(matchesSection.includes(`>${heading}</th>`));
   assert.doesNotMatch(source, /Player e|Player f|Player g|Player h/);
+});
+
+test('Padel compatible-player suggestions appear above the match listing with contact and challenge actions', () => {
+  const source = renderToStaticMarkup(React.createElement(PadelIndividualRankingView, {
+    players, rankingData: {
+      slots: [], matches: [], participantIds: players.map(player => player.id),
+      availabilities: {
+        a: { dayPeriods: { monday: ['morning', 'evening'] } },
+        b: { dayPeriods: { monday: ['evening'] } },
+        c: { dayPeriods: { monday: ['morning', 'evening'] } },
+      },
+    },
+    isOrganizer: false, loggedInPlayerId: 'a', onSaveRankingData: async () => {}, onPlayerContact() {},
+  }));
+  const suggestions = source.match(/<section aria-label="Cerca partita"[\s\S]*?<\/section>/)?.[0];
+  assert.ok(suggestions);
+  assert.ok(suggestions.indexOf('Player c') < suggestions.indexOf('Player b'));
+  assert.match(suggestions, /2 fasce in comune/);
+  assert.match(suggestions, /Contatta Player c/);
+  assert.match(suggestions, />Sfida<\/button>/);
+  assert.ok(source.indexOf(suggestions) < source.indexOf('aria-label="Partite ranking"'));
 });

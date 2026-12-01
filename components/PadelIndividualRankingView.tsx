@@ -36,6 +36,7 @@ import {
   getPadelIndividualTeamPlayerIds,
   getPadelIndividualDiffBand,
   getPadelIndividualResultPoints,
+  resetPadelIndividualMatchResult,
   getPadelIndividualVisibleMatches,
   getPadelIndividualPlayerHistory,
   type PadelIndividualMatchesTab,
@@ -518,6 +519,26 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
     }
   };
 
+  const handleResetMatchResult = async (match: Match) => {
+    if (!canManageMatch(match, isOrganizer, loggedInPlayerId) || isSavingMatch) return;
+    if (!window.confirm('Eliminare solo il risultato? La partita e gli eventuali dati della prenotazione vengono conservati.')) return;
+    setIsSavingMatch(true);
+    setMatchFeedback(null);
+    try {
+      await onSaveRankingData({
+        ...rankingData,
+        matches: rankingData.matches.map(item => item.id === match.id ? resetPadelIndividualMatchResult(item) : item),
+      });
+      if (selectedMatchId === match.id) setSelectedMatchId(null);
+      setMatchFeedback('Risultato eliminato. La partita è stata conservata.');
+    } catch (error) {
+      console.error('Errore eliminazione risultato ranking padel individuale', error);
+      setMatchFeedback(error instanceof Error ? error.message : 'Eliminazione non riuscita. Riprova.');
+    } finally {
+      setIsSavingMatch(false);
+    }
+  };
+
   const handleUpdatePairDraft = (draftId: string, field: 'player1Id' | 'player2Id', value: string) => {
     setMasterFeedback(null);
     setPairDrafts(previous => previous.map(draft => draft.id === draftId ? { ...draft, [field]: value } : draft));
@@ -891,11 +912,14 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
       )}
       {canManageMatch(match, isOrganizer, loggedInPlayerId) && (
         <>
-          <button disabled={isSavingMatch} onClick={() => handleEditMatch(match)} className="px-3 py-1 rounded bg-tertiary text-text-primary text-xs font-semibold">{match.status === 'scheduled' ? 'Inserisci risultato' : 'Modifica risultato'}</button>
-          {match.status === 'scheduled' && (
-            <button disabled={isSavingMatch} onClick={() => handleEditMatch(match, 'booking')} className="px-3 py-1 rounded bg-highlight text-white text-xs font-semibold">Modifica prenotazione</button>
+          <button disabled={isSavingMatch} onClick={() => handleEditMatch(match)} className="px-3 py-1 rounded bg-tertiary text-text-primary text-xs font-semibold">{match.status === 'completed' ? 'Modifica risultato' : 'Inserisci risultato'}</button>
+          {match.status !== 'completed' && (
+            <button disabled={isSavingMatch} onClick={() => handleEditMatch(match, 'booking')} className="px-3 py-1 rounded bg-highlight text-white text-xs font-semibold">{match.status === 'scheduled' ? 'Modifica prenotazione' : 'Prenota partita'}</button>
           )}
-          <button disabled={isSavingMatch} onClick={() => handleDeleteMatch(match)} className="px-3 py-1 rounded bg-red-600 text-white text-xs font-semibold">{match.status === 'scheduled' ? 'Annulla prenotazione' : 'Elimina risultato'}</button>
+          {match.status === 'completed' && (
+            <button disabled={isSavingMatch} onClick={() => handleResetMatchResult(match)} className="px-3 py-1 rounded bg-primary border border-tertiary text-text-primary text-xs font-semibold">Elimina risultato</button>
+          )}
+          <button disabled={isSavingMatch} onClick={() => handleDeleteMatch(match)} className="px-3 py-1 rounded bg-red-600 text-white text-xs font-semibold">{match.status === 'scheduled' ? 'Annulla prenotazione' : 'Elimina partita'}</button>
         </>
       )}
     </div>
@@ -910,6 +934,20 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
         })}
     </div>
   ) : null;
+  const renderMatchStatus = (match: Match) => (
+    <span className={`inline-flex px-2.5 py-1 rounded text-xs font-semibold ${match.status === 'completed' ? 'bg-green-600 text-white' : match.status === 'scheduled' ? 'bg-accent/20 text-accent' : 'bg-tertiary text-text-secondary'}`}>
+      {match.status === 'completed' ? 'Completata' : match.status === 'scheduled' ? 'Prenotata' : 'Da organizzare'}
+    </span>
+  );
+  const renderMatchPoints = (match: Match) => (
+    <div className="space-y-1 text-xs mt-2">
+      {matchBreakdowns.get(match.id)?.players.map(player => (
+        <div key={player.playerId} className={player.totalPoints >= 0 ? 'text-green-400' : 'text-red-400'}>
+          {playerMap.get(player.playerId)?.name ?? player.playerId} {player.totalPoints > 0 ? '+' : ''}{player.totalPoints} pt
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div ref={sectionRef} className="min-w-0 space-y-4 sm:space-y-6 scroll-mt-4">
@@ -1151,14 +1189,6 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
               description="Giocatori con almeno un giorno e una fascia oraria in comune con te. Nel ranking Padel a partner liberi la compatibilità è con il singolo avversario: concordate anche la presenza degli altri due giocatori."
             />
           )}
-          <div className="bg-secondary rounded-xl shadow-lg p-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-text-secondary">Registra la partita o gestisci i tuoi risultati dallo storico.</p>
-            {renderClubContacts()}
-            <button type="button" disabled={(!isOrganizer && !currentPlayer) || isSavingMatch} onClick={() => openBooking()}
-              className="bg-accent text-white px-4 py-2 rounded-lg font-bold disabled:opacity-50">Crea partita</button>
-            <button disabled={(!isOrganizer && !currentPlayer) || isSavingMatch} onClick={() => { resetMatchForm(); setIsMatchFormOpen(true); }}
-              className="bg-highlight text-white px-4 py-2 rounded-lg font-bold disabled:opacity-50">Inserisci risultato</button>
-          </div>
           {matchFeedback && <p role="status" className="rounded-lg border border-tertiary p-3">{matchFeedback}</p>}
           {isMatchFormOpen && <CenteredDialog title={matchForm.mode === 'booking' ? (matchForm.editingMatchId ? 'Modifica prenotazione' : 'Prenota partita') : matchForm.editingMatchId ? 'Modifica risultato' : 'Registra partita'} wide busy={isSavingMatch} onClose={() => setIsMatchFormOpen(false)}>
           <fieldset disabled={isSavingMatch} className="space-y-4">
@@ -1277,16 +1307,25 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
           </fieldset>
           </CenteredDialog>}
 
-          <div className="bg-secondary rounded-xl shadow-lg p-5 space-y-4">
-            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtra partite">
-              {([
-                ['booked', isOrganizer ? 'Partite prenotate' : 'Le mie partite prenotate'],
-                ...(!isOrganizer ? [['completed_mine', 'Le mie partite completate']] : []),
-                ['all', 'Tutte le partite'],
-              ] as Array<[PadelIndividualMatchesTab, string]>).map(([tab, label]) => (
-                <button key={tab} type="button" aria-pressed={matchesSubTab === tab} onClick={() => { setMatchesSubTab(tab); setSelectedMatchId(null); }}
-                  className={`px-3 py-2 text-sm font-semibold rounded-full ${matchesSubTab === tab ? 'bg-accent text-white' : 'bg-tertiary text-text-primary'}`}>{label}</button>
-              ))}
+          <section aria-label="Partite ranking" className="bg-secondary rounded-xl shadow-lg p-4 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Filtra partite">
+                {([
+                  ['booked', isOrganizer ? 'Partite prenotate' : 'Le mie partite prenotate'],
+                  ...(!isOrganizer ? [['completed_mine', 'Le mie partite completate']] : []),
+                  ['all', 'Tutte le partite'],
+                ] as Array<[PadelIndividualMatchesTab, string]>).map(([tab, label]) => (
+                  <button key={tab} type="button" aria-pressed={matchesSubTab === tab} onClick={() => { setMatchesSubTab(tab); setSelectedMatchId(null); }}
+                    className={`px-3 py-2 text-sm font-semibold rounded-full ${matchesSubTab === tab ? 'bg-accent text-white' : 'bg-tertiary text-text-primary'}`}>{label}</button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {renderClubContacts()}
+                <button type="button" disabled={(!isOrganizer && !currentPlayer) || isSavingMatch} onClick={() => openBooking()}
+                  className="bg-accent text-white px-4 py-2 rounded-lg font-bold disabled:opacity-50">Crea partita</button>
+                <button disabled={(!isOrganizer && !currentPlayer) || isSavingMatch} onClick={() => { resetMatchForm(); setIsMatchFormOpen(true); }}
+                  className="bg-highlight text-white px-4 py-2 rounded-lg font-bold disabled:opacity-50">Inserisci risultato</button>
+              </div>
             </div>
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
@@ -1307,7 +1346,9 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                         <div className="font-semibold text-text-primary">{team1Name} vs {team2Name}</div>
                         <div className="text-sm text-text-secondary mt-1">{formatDateTime(match.completedAt ?? match.scheduledTime)}</div>
                         <div className="text-sm text-text-secondary">{[match.location, match.field].filter(Boolean).join(' · ')}</div>
-                        <div className="text-sm font-semibold text-accent mt-1">{match.status === 'scheduled' ? 'Prenotata' : `${match.score1} - ${match.score2}`}</div>
+                        <div className="mt-2">{renderMatchStatus(match)}</div>
+                        {match.status === 'completed' && <div className="text-sm font-semibold mt-1">{match.score1} - {match.score2}</div>}
+                        {renderMatchPoints(match)}
                       </div>
                       {renderMatchActions(match)}
                     </div>
@@ -1325,13 +1366,15 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
             <div className="hidden sm:block overflow-x-auto">
               <table className="w-full min-w-[980px] text-sm">
                 <thead><tr className="text-left text-text-secondary border-b border-tertiary/50">
-                  <th className="py-3 pr-3">Partita</th><th className="py-3 pr-3">Risultato</th><th className="py-3 pr-3">Prenotazione</th><th className="py-3 pr-3">Fascia</th><th className="py-3">Azioni</th>
+                  <th className="py-3 pr-3">Partita</th><th className="py-3 pr-3">Stato</th><th className="py-3 pr-3">Slot</th><th className="py-3 pr-3">Risultato</th><th className="py-3 pr-3">Partite giocate</th><th className="py-3 pr-3">Fascia</th><th className="py-3">Azioni</th>
                 </tr></thead>
                 <tbody>{visibleMatchCards.map(({ match, breakdown, team1Name, team2Name, favoriteLabel }) => (
                   <tr key={match.id} className="border-b border-tertiary/40 last:border-0 align-top">
-                    <td className="py-4 pr-3 font-semibold">{team1Name}<div className="text-xs text-text-secondary my-1">vs</div>{team2Name}</td>
-                    <td className="py-4 pr-3 font-semibold text-accent">{match.status === 'scheduled' ? 'Prenotata' : `${match.score1} - ${match.score2}`}</td>
-                    <td className="py-4 pr-3 text-text-secondary">{formatDateTime(match.completedAt ?? match.scheduledTime)}<div className="mt-1">{[match.location, match.field].filter(Boolean).join(' · ')}</div></td>
+                    <td className="py-4 pr-3 font-semibold">{team1Name}<div className="text-xs text-text-secondary my-1">vs</div>{team2Name}{match.completedAt && <div className="mt-2 text-xs font-normal text-text-secondary">Conclusa il {formatDateTime(match.completedAt)}</div>}</td>
+                    <td className="py-4 pr-3">{renderMatchStatus(match)}</td>
+                    <td className="py-4 pr-3 text-text-secondary">{match.scheduledTime ? formatDateTime(match.scheduledTime) : 'Nessuna prenotazione'}<div className="mt-1">{[match.location, match.field].filter(Boolean).join(' · ')}</div></td>
+                    <td className="py-4 pr-3 font-semibold">{match.status === 'completed' ? `${match.score1} - ${match.score2}` : '—'}{renderMatchPoints(match)}</td>
+                    <td className="py-4 pr-3 text-xs text-text-secondary">{[...getPadelIndividualTeamPlayerIds(match, 1), ...getPadelIndividualTeamPlayerIds(match, 2)].map(id => <div key={id}>{playerMap.get(id)?.name ?? id}: {ranking.find(entry => entry.player.id === id)?.matchesPlayed ?? 0}</div>)}</td>
                     <td className="py-4 pr-3">{breakdown ? <><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${getPadelIndividualBandTone(breakdown.band)}`}>{getPadelIndividualBandLabel(breakdown.band)}</span><div className="mt-2 text-xs text-text-secondary">Favorita: {favoriteLabel}</div></> : 'Da giocare'}</td>
                     <td className="py-4 space-y-3">{renderMatchActions(match)}{renderMatchContacts(match)}</td>
                   </tr>
@@ -1368,7 +1411,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                 </table>
               </div>
             )}
-          </div>
+          </section>
         </div>
       )}
 

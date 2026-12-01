@@ -232,8 +232,20 @@ export const getPadelIndividualVisibleMatches = (
   if (!isPadelIndividualMatch(match)) return false;
   if (tab === 'booked') return match.status === 'scheduled' && (isOrganizer || padelIndividualMatchIncludesPlayer(match, playerId));
   if (tab === 'completed_mine') return match.status === 'completed' && padelIndividualMatchIncludesPlayer(match, playerId);
-  return match.status === 'completed' || match.status === 'scheduled';
+  return true;
 })).reverse();
+
+export const resetPadelIndividualMatchResult = (match: Match): Match => {
+  const next: Match = {
+    ...match,
+    score1: null,
+    score2: null,
+    status: match.slotId || match.scheduledTime ? 'scheduled' : 'pending',
+  };
+  delete next.completedAt;
+  delete next.monthKey;
+  return next;
+};
 
 export const getPadelIndividualPlayerHistory = (
   matches: Match[],
