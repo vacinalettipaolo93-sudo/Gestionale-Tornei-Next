@@ -40,6 +40,7 @@ const loadModule = async name => import(pathToFileURL(path.join(temporary, `${na
 const load = async name => (await loadModule(name)).default;
 const MatchList = await load('MatchList');
 const PadelIndividualRankingView = await load('PadelIndividualRankingView');
+const { PadelBookingFields } = await loadModule('PadelIndividualRankingView');
 const GroupManagement = await load('GroupManagement');
 const TournamentTabBar = await load('TournamentTabBar');
 const { RankingMatchFinder } = await loadModule('MatchFinder');
@@ -178,14 +179,29 @@ test('own result controls remain accessible outside the original group and compl
   assert.doesNotMatch(html, /Player d/);
 });
 
-test('confirmed Padel participant can open a fresh score dialog before selecting the other players', () => {
+test('confirmed Padel participant creates a booking before entering a result', () => {
   const source = renderToStaticMarkup(React.createElement(PadelIndividualRankingView, {
     players, rankingData: { slots: [], matches: [], participantIds: players.map(player => player.id) },
     isOrganizer: false, loggedInPlayerId: 'a', onSaveRankingData: async () => {},
   }));
-  const button = source.match(/<button[^>]*>Inserisci risultato<\/button>/)?.[0];
-  assert.ok(button, 'the matches tab renders the opening action');
+  const button = source.match(/<button[^>]*>Crea partita<\/button>/)?.[0];
+  assert.ok(button, 'the matches tab renders the booking action');
   assert.doesNotMatch(button, /\sdisabled(?:=|[ >])/, 'opening must not require selecting players inside the still-closed dialog');
+  assert.doesNotMatch(source, />Inserisci risultato<\/button>/);
+});
+
+test('Padel booking offers the three Paitone courts while retaining legacy bookings', () => {
+  const renderFields = props => renderToStaticMarkup(React.createElement(PadelBookingFields, { ...props, onChange() {} }));
+  const fresh = renderFields({ location: 'Paitone Arena', field: '', legacyMatch: null });
+  assert.match(fresh, /value="Paitone Arena" selected/);
+  for (const field of ['Campo 1', 'Campo 2', 'Campo 3']) assert.match(fresh, new RegExp(`value="${field}"`));
+  assert.match(fresh, /value="" selected/);
+  const legacyMatch = { location: 'Altro centro', field: 'Campo storico' };
+  const legacy = renderFields({ ...legacyMatch, legacyMatch });
+  assert.match(legacy, /value="Altro centro" selected/);
+  assert.match(legacy, /value="Campo storico" selected/);
+  const moved = renderFields({ location: 'Paitone Arena', field: '', legacyMatch });
+  assert.doesNotMatch(moved, /value="Campo storico"/);
 });
 
 test('Padel bookings include partners, court information and club contacts without unrelated matches', () => {
@@ -206,6 +222,7 @@ test('Padel bookings include partners, court information and club contacts witho
   assert.match(source, /Paitone Arena/);
   assert.match(source, /Campo 2/);
   assert.match(source, /Modifica prenotazione/);
+  assert.match(source, />Inserisci risultato<\/button>/);
   assert.match(source, /Annulla prenotazione/);
   assert.match(source, /href="tel:\+393896556476"/);
   assert.match(source, /href="https:\/\/wa.me\/393896556476"/);

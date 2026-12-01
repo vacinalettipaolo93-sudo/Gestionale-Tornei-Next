@@ -109,6 +109,36 @@ type MasterResultFormState = {
 };
 
 const generateId = (prefix: string) => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+const PADEL_VENUE = 'Paitone Arena';
+const PADEL_FIELDS = ['Campo 1', 'Campo 2', 'Campo 3'];
+
+export const PadelBookingFields = ({ location, field, legacyMatch, onChange }: {
+  location: string;
+  field: string;
+  legacyMatch: Match | null;
+  onChange: (field: 'location' | 'field', value: string) => void;
+}) => (
+  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <label className="text-sm text-text-secondary">Luogo
+      <select value={location} onChange={event => onChange('location', event.target.value)} className="mt-1 w-full bg-primary border border-tertiary rounded-lg p-2 text-text-primary">
+        <option value={PADEL_VENUE}>{PADEL_VENUE}</option>
+        {legacyMatch?.location && legacyMatch.location !== PADEL_VENUE && (
+          <option value={legacyMatch.location}>{legacyMatch.location} (prenotazione esistente)</option>
+        )}
+      </select>
+    </label>
+    <label className="text-sm text-text-secondary">Campo
+      <select value={field} onChange={event => onChange('field', event.target.value)} className="mt-1 w-full bg-primary border border-tertiary rounded-lg p-2 text-text-primary">
+        <option value="">Seleziona campo</option>
+        {location === PADEL_VENUE && PADEL_FIELDS.map(item => <option key={item} value={item}>{item}</option>)}
+        {legacyMatch?.field && legacyMatch.location === location
+          && (location !== PADEL_VENUE || !PADEL_FIELDS.includes(legacyMatch.field)) && (
+          <option value={legacyMatch.field}>{legacyMatch.field} (prenotazione esistente)</option>
+        )}
+      </select>
+    </label>
+  </div>
+);
 
 const formatDateTime = (value?: string) => {
   if (!value) return 'Data non disponibile';
@@ -132,7 +162,7 @@ const toDateTimeLocalValue = (value?: string) => {
 };
 
 const createInitialMatchForm = (): MatchFormState => ({
-  mode: 'result',
+  mode: 'booking',
   editingMatchId: null,
   team1Player1Id: '',
   team1Player2Id: '',
@@ -141,7 +171,7 @@ const createInitialMatchForm = (): MatchFormState => ({
   score1: '',
   score2: '',
   completedAt: toDateTimeLocalValue(new Date().toISOString()),
-  location: '',
+  location: PADEL_VENUE,
   field: '',
   error: null,
 });
@@ -404,7 +434,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
       score1: match.score1 !== null ? String(match.score1) : '',
       score2: match.score2 !== null ? String(match.score2) : '',
       completedAt: toDateTimeLocalValue(match.completedAt ?? match.scheduledTime ?? new Date().toISOString()),
-      location: match.location ?? '',
+      location: match.location || (mode === 'booking' ? PADEL_VENUE : ''),
       field: match.field ?? '',
       error: null,
     });
@@ -424,7 +454,13 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
     if (Number.isNaN(new Date(matchForm.completedAt).getTime())) return 'Inserisci una data valida.';
     if (matchForm.mode === 'booking') {
       if (new Date(matchForm.completedAt).getTime() <= Date.now()) return 'Seleziona una data e un orario futuri.';
-      if (!matchForm.location.trim() || !matchForm.field.trim()) return 'Inserisci il luogo e il campo della partita.';
+      if (!matchForm.field) return 'Seleziona il campo della partita.';
+      const preservesLegacyBooking = matchForm.editingMatchId
+        && matchForm.location === editingSnapshot.current?.location
+        && matchForm.field === editingSnapshot.current?.field;
+      if (!preservesLegacyBooking && (matchForm.location !== PADEL_VENUE || !PADEL_FIELDS.includes(matchForm.field))) {
+        return 'Seleziona Paitone Arena e un campo tra 1, 2 e 3.';
+      }
       return null;
     }
     const scoreError = validateMatchScores(matchForm.score1, matchForm.score2);
@@ -1198,7 +1234,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                 <p className="text-sm text-text-secondary">{matchForm.mode === 'booking' ? 'Scegli 4 giocatori, data, luogo e campo già concordati con il circolo. Il salvataggio registra la partita nel calendario e non prenota il campo presso il centro.' : 'Scegli 4 giocatori distinti, inserisci i game e verifica fascia e coppia favorita prima del salvataggio.'}</p>
               </div>
               {matchForm.editingMatchId && (
-                <button onClick={resetMatchForm} className="px-3 py-2 rounded bg-tertiary text-text-primary text-sm font-semibold">Nuova partita</button>
+                <button onClick={() => openBooking()} className="px-3 py-2 rounded bg-tertiary text-text-primary text-sm font-semibold">Nuova partita</button>
               )}
             </div>
 
@@ -1237,14 +1273,8 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                     <input type="datetime-local" value={matchForm.completedAt} onChange={event => setMatchForm(previous => ({ ...previous, completedAt: event.target.value, error: null }))} className="w-full bg-primary border border-tertiary rounded-lg p-2 text-text-primary" />
                 </div>
                 {matchForm.mode === 'booking' && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label className="text-sm text-text-secondary">Luogo
-                      <input value={matchForm.location} onChange={event => setMatchForm(previous => ({ ...previous, location: event.target.value, error: null }))} className="mt-1 w-full bg-primary border border-tertiary rounded-lg p-2 text-text-primary" />
-                    </label>
-                    <label className="text-sm text-text-secondary">Campo
-                      <input value={matchForm.field} onChange={event => setMatchForm(previous => ({ ...previous, field: event.target.value, error: null }))} className="mt-1 w-full bg-primary border border-tertiary rounded-lg p-2 text-text-primary" />
-                    </label>
-                  </div>
+                  <PadelBookingFields location={matchForm.location} field={matchForm.field} legacyMatch={editingSnapshot.current}
+                    onChange={(key, value) => setMatchForm(previous => ({ ...previous, [key]: value, ...(key === 'location' ? { field: '' } : {}), error: null }))} />
                 )}
 
                 {matchForm.error && <div className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">{matchForm.error}</div>}
@@ -1323,8 +1353,6 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                 {renderClubContacts()}
                 <button type="button" disabled={(!isOrganizer && !currentPlayer) || isSavingMatch} onClick={() => openBooking()}
                   className="bg-accent text-white px-4 py-2 rounded-lg font-bold disabled:opacity-50">Crea partita</button>
-                <button disabled={(!isOrganizer && !currentPlayer) || isSavingMatch} onClick={() => { resetMatchForm(); setIsMatchFormOpen(true); }}
-                  className="bg-highlight text-white px-4 py-2 rounded-lg font-bold disabled:opacity-50">Inserisci risultato</button>
               </div>
             </div>
             <div className="flex items-center justify-between gap-3 flex-wrap">
