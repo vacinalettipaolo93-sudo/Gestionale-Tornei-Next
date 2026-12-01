@@ -221,6 +221,49 @@ export const getPadelIndividualMatchPlayerIds = (match: Match): string[] => {
 export const padelIndividualMatchIncludesPlayer = (match: Match, playerId?: string) =>
   Boolean(playerId) && getPadelIndividualMatchPlayerIds(match).includes(playerId!);
 
+export type PadelIndividualMatchesTab = 'booked' | 'completed_mine' | 'all';
+
+export const getPadelIndividualVisibleMatches = (
+  matches: Match[],
+  tab: PadelIndividualMatchesTab,
+  isOrganizer: boolean,
+  playerId?: string,
+) => sortMatchesByTime(matches.filter(match => {
+  if (!isPadelIndividualMatch(match)) return false;
+  if (tab === 'booked') return match.status === 'scheduled' && (isOrganizer || padelIndividualMatchIncludesPlayer(match, playerId));
+  if (tab === 'completed_mine') return match.status === 'completed' && padelIndividualMatchIncludesPlayer(match, playerId);
+  return true;
+})).reverse();
+
+export const resetPadelIndividualMatchResult = (match: Match): Match => {
+  const next: Match = {
+    ...match,
+    score1: null,
+    score2: null,
+    status: match.slotId || match.scheduledTime ? 'scheduled' : 'pending',
+  };
+  delete next.completedAt;
+  delete next.monthKey;
+  return next;
+};
+
+export const getPadelIndividualPlayerHistory = (
+  matches: Match[],
+  breakdowns: Map<string, PadelIndividualMatchBreakdown>,
+  playerId: string,
+  startingPoints: number,
+) => {
+  let runningPoints = startingPoints;
+  return sortMatchesByTime(matches)
+    .filter(match => padelIndividualMatchIncludesPlayer(match, playerId) && breakdowns.has(match.id))
+    .map(match => {
+      const breakdown = breakdowns.get(match.id)!.players.find(player => player.playerId === playerId)!;
+      const pointsBefore = runningPoints;
+      runningPoints += breakdown.totalPoints;
+      return { match, breakdown, pointsBefore, pointsAfter: runningPoints };
+    });
+};
+
 const isCompletedPadelIndividualMatch = (match: Match) =>
   isPadelIndividualMatch(match)
   && match.score1 !== null
@@ -238,7 +281,7 @@ export const getPadelIndividualDiffBand = (
   return 'high';
 };
 
-const getResultPointsForSide = (
+export const getPadelIndividualResultPoints = (
   band: PadelIndividualDiffBand,
   isFavorite: boolean,
   won: boolean,
@@ -328,8 +371,8 @@ const buildMatchBreakdown = (
   const score1 = match.score1 ?? 0;
   const score2 = match.score2 ?? 0;
   const team1Won = score1 > score2;
-  const team1ResultPoints = getResultPointsForSide(preMatchInfo.band, preMatchInfo.favoriteSide === 1, team1Won, cfg);
-  const team2ResultPoints = getResultPointsForSide(preMatchInfo.band, preMatchInfo.favoriteSide === 2, !team1Won, cfg);
+  const team1ResultPoints = getPadelIndividualResultPoints(preMatchInfo.band, preMatchInfo.favoriteSide === 1, team1Won, cfg);
+  const team2ResultPoints = getPadelIndividualResultPoints(preMatchInfo.band, preMatchInfo.favoriteSide === 2, !team1Won, cfg);
   const canAwardWonGamesBonus = cfg.wonGamesBonusEnabled && (cfg.wonGamesCapUnlimited || cfg.wonGamesCap > 0);
   const team1WonGamesPoints = canAwardWonGamesBonus
     ? (cfg.wonGamesCapUnlimited ? score1 * cfg.wonGamesMultiplier : Math.min(score1 * cfg.wonGamesMultiplier, cfg.wonGamesCap))

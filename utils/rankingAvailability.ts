@@ -162,6 +162,18 @@ export const normalizeAvailabilityByDay = (availability?: SummerPlayerAvailabili
   return applyAvailabilityEntriesToDayPeriods(entries);
 };
 
+export const matchesRankingAvailability = (
+  availability: SummerPlayerAvailability | undefined,
+  days: SummerAvailabilityDay[],
+  periods: SummerAvailabilityPeriod[],
+) => {
+  if (days.length === 0 && periods.length === 0) return true;
+  const dayPeriods = normalizeAvailabilityByDay(availability);
+  return (days.length ? days : AVAILABILITY_DAYS.map(day => day.value)).some(day =>
+    (dayPeriods[day] ?? []).some(period => periods.length === 0 || periods.includes(period)),
+  );
+};
+
 const getSelectedAvailabilityDays = (dayPeriods: SummerAvailabilityByDay) =>
   AVAILABILITY_DAYS
     .filter(day => (dayPeriods[day.value] ?? []).length > 0)

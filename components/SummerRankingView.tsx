@@ -54,6 +54,7 @@ import { RankingMatchFinder } from './MatchFinder';
 import MatchScoreFields from './MatchScoreFields';
 import { PersistenceFeedback, usePersistenceAction } from './usePersistenceAction';
 import { useSectionScroll } from './useSectionScroll';
+import { getOpponentBandRowClass, OPPONENT_BAND_STYLES } from '../utils/rankingPresentation';
 
 // Portal renders children directly in document.body, bypassing any ancestor CSS transforms
 // (such as animate-fadeIn) that would otherwise break position:fixed modal centering.
@@ -443,27 +444,6 @@ const getChallengeBadgeTone = (pointsToWin: number) => {
   if (pointsToWin >= 40) return 'bg-red-500/20 text-red-300 border-red-400/40';
   if (pointsToWin >= 30) return 'bg-orange-500/20 text-orange-300 border-orange-400/40';
   return 'bg-green-500/20 text-green-300 border-green-400/40';
-};
-
-const OPPONENT_BAND_STYLES = {
-  low: {
-    legend: 'bg-yellow-500/60',
-    row: 'bg-yellow-500/30 border-l-4 border-yellow-400',
-  },
-  medium: {
-    legend: 'bg-orange-500/60',
-    row: 'bg-orange-500/30 border-l-4 border-orange-400',
-  },
-  high: {
-    legend: 'bg-purple-500/60',
-    row: 'bg-purple-500/30 border-l-4 border-purple-400',
-  },
-} as const;
-
-/** Returns an evident row style based on the point-difference band between
- *  the logged-in player and an opponent. */
-const getOpponentBandRowClass = (band: 'low' | 'medium' | 'high') => {
-  return OPPONENT_BAND_STYLES[band].row;
 };
 
 const arraysEqual = (left: string[], right: string[]) =>

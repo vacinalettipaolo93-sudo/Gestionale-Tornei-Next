@@ -33,6 +33,7 @@ const {
   buildAvailabilityPayload,
   getAvailabilitySummary,
   normalizeAvailabilityEntries,
+  matchesRankingAvailability,
 } = await import(rankingAvailabilityModuleUrl);
 
 test('legacy availability is normalized into editable entry format', () => {
@@ -68,4 +69,15 @@ test('availability summary reports customized schedules clearly', () => {
 
   assert.equal(summary.status, 'Disponibilità personalizzata');
   assert.equal(summary.details, '2 disponibilità configurate');
+});
+
+test('ranking availability filters match selected periods on the selected days only', () => {
+  const availability = { dayPeriods: { monday: ['morning'], wednesday: ['evening'] } };
+  assert.equal(matchesRankingAvailability(availability, ['monday'], ['morning']), true);
+  assert.equal(matchesRankingAvailability(availability, ['monday'], ['evening']), false);
+  assert.equal(matchesRankingAvailability(availability, [], ['evening']), true);
+  assert.equal(matchesRankingAvailability(availability, ['wednesday'], []), true);
+  assert.equal(matchesRankingAvailability(undefined, [], []), true);
+  assert.equal(matchesRankingAvailability(undefined, ['monday'], []), false);
+  assert.equal(matchesRankingAvailability({ status: 'unavailable', days: ['monday'] }, ['monday'], []), false);
 });

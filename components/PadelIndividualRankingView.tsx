@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSectionScroll } from './useSectionScroll';
 import MatchScoreFields from './MatchScoreFields';
 import CenteredDialog from './CenteredDialog';
+import PadelIndividualPlayerProfile from './PadelIndividualPlayerProfile';
+import { getOpponentBandRowClass, OPPONENT_BAND_STYLES } from '../utils/rankingPresentation';
 import { validateMatchScores } from '../utils/tournamentResults';
 import { assertRankingMatchUnchanged } from '../utils/rankingChanges';
 import { RankingMatchFinder } from './MatchFinder';
@@ -12,8 +14,10 @@ import {
   type SummerRankingMasterPair,
   type SummerRankingMasterMatch,
   type SummerRankingRulesConfig,
+  type SummerAvailabilityDay,
+  type SummerAvailabilityPeriod,
 } from '../types';
-import { PlusIcon } from './Icons';
+import { ArrowDownIcon, ArrowUpIcon, PhoneIcon, PlusIcon, WhatsAppIcon } from './Icons';
 import {
   DEFAULT_PADEL_INDIVIDUAL_RULES_CONFIG,
   calculatePadelIndividualAwards,
@@ -30,6 +34,12 @@ import {
   getPadelIndividualPairName,
   getPadelIndividualPreMatchInfo,
   getPadelIndividualTeamPlayerIds,
+  getPadelIndividualDiffBand,
+  getPadelIndividualResultPoints,
+  resetPadelIndividualMatchResult,
+  getPadelIndividualVisibleMatches,
+  getPadelIndividualPlayerHistory,
+  type PadelIndividualMatchesTab,
   generatePadelIndividualRulesText,
   isPadelIndividualMatch,
   PADEL_INDIVIDUAL_RANKING_NAME,
@@ -51,6 +61,7 @@ import {
   getNormalizedDays,
   getNormalizedPeriods,
   normalizeAvailabilityEntries,
+  matchesRankingAvailability,
   toggleArrayValue,
 } from '../utils/rankingAvailability';
 
@@ -70,6 +81,7 @@ interface PadelIndividualRankingViewProps {
 type ActiveTab = 'ranking' | 'matches' | 'master' | 'availability' | 'rules' | 'settings' | 'players';
 
 type MatchFormState = {
+  mode: 'result' | 'booking';
   editingMatchId: string | null;
   team1Player1Id: string;
   team1Player2Id: string;
@@ -78,6 +90,8 @@ type MatchFormState = {
   score1: string;
   score2: string;
   completedAt: string;
+  location: string;
+  field: string;
   error: string | null;
 };
 
@@ -118,6 +132,7 @@ const toDateTimeLocalValue = (value?: string) => {
 };
 
 const createInitialMatchForm = (): MatchFormState => ({
+  mode: 'result',
   editingMatchId: null,
   team1Player1Id: '',
   team1Player2Id: '',
@@ -126,6 +141,8 @@ const createInitialMatchForm = (): MatchFormState => ({
   score1: '',
   score2: '',
   completedAt: toDateTimeLocalValue(new Date().toISOString()),
+  location: '',
+  field: '',
   error: null,
 });
 
@@ -180,6 +197,14 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
   const [isSavingMatch, setIsSavingMatch] = useState(false);
   const [matchFeedback, setMatchFeedback] = useState<string | null>(null);
   const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null);
+  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
+  const [rankingSearch, setRankingSearch] = useState('');
+  const [rankingSearchInput, setRankingSearchInput] = useState('');
+  const [rankingRangeMin, setRankingRangeMin] = useState<number | null>(null);
+  const [rankingRangeMax, setRankingRangeMax] = useState<number | null>(null);
+  const [filterAvailDays, setFilterAvailDays] = useState<SummerAvailabilityDay[]>([]);
+  const [filterAvailPeriods, setFilterAvailPeriods] = useState<SummerAvailabilityPeriod[]>([]);
+  const [matchesSubTab, setMatchesSubTab] = useState<PadelIndividualMatchesTab>('booked');
   const [rulesConfigForm, setRulesConfigForm] = useState<SummerRankingRulesConfig>(() => normalizePadelIndividualRulesConfig(rankingData.rulesConfig ?? DEFAULT_PADEL_INDIVIDUAL_RULES_CONFIG));
   const [rulesSettingsError, setRulesSettingsError] = useState<string | null>(null);
   const [rulesSettingsSuccess, setRulesSettingsSuccess] = useState<string | null>(null);
@@ -226,6 +251,39 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
     [confirmedPlayers, rankingData.matches, effectiveConfig],
   );
 
+  const minPossiblePoints = Math.min(0, ...ranking.map(entry => entry.points));
+  const maxPossiblePoints = Math.max(0, ...ranking.map(entry => entry.points));
+  const effectiveRangeMin = Math.max(minPossiblePoints, Math.min(rankingRangeMin ?? minPossiblePoints, maxPossiblePoints));
+  const effectiveRangeMax = Math.max(effectiveRangeMin, Math.min(rankingRangeMax ?? maxPossiblePoints, maxPossiblePoints));
+  const hasActiveRankingFilters = !!(rankingSearch || rankingSearchInput || rankingRangeMin !== null || rankingRangeMax !== null || filterAvailDays.length || filterAvailPeriods.length);
+  const resetRankingFilters = () => {
+    setRankingSearch('');
+    setRankingSearchInput('');
+    setRankingRangeMin(null);
+    setRankingRangeMax(null);
+    setFilterAvailDays([]);
+    setFilterAvailPeriods([]);
+  };
+  const filteredRanking = useMemo(() => ranking.filter(entry =>
+    (entry.player.name.toLocaleLowerCase('it-IT').includes(rankingSearch.trim().toLocaleLowerCase('it-IT'))
+      || entry.player.id.toLocaleLowerCase('it-IT').includes(rankingSearch.trim().toLocaleLowerCase('it-IT')))
+    && entry.points >= effectiveRangeMin && entry.points <= effectiveRangeMax
+    && matchesRankingAvailability(rankingData.availabilities?.[entry.player.id], filterAvailDays, filterAvailPeriods),
+  ), [ranking, rankingSearch, effectiveRangeMin, effectiveRangeMax, rankingData.availabilities, filterAvailDays, filterAvailPeriods]);
+  const playerHistories = useMemo(() => new Map(ranking.map(entry => [
+    entry.player.id,
+    getPadelIndividualPlayerHistory(rankingData.matches ?? [], matchBreakdowns, entry.player.id, entry.startingPoints),
+  ])), [ranking, rankingData.matches, matchBreakdowns]);
+  const currentPlayerRankingEntry = ranking.find(entry => entry.player.id === loggedInPlayerId);
+  const selectedPlayerProfile = useMemo(() => {
+    const entry = ranking.find(item => item.player.id === selectedPlayerId);
+    if (!entry) return null;
+    return {
+      ...entry,
+      history: playerHistories.get(entry.player.id) ?? [],
+    };
+  }, [ranking, selectedPlayerId, playerHistories]);
+
   const autoQualifiedIds = useMemo(
     () => getPadelIndividualAutoQualifiedPlayerIds(ranking, effectiveConfig),
     [ranking, effectiveConfig],
@@ -264,7 +322,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
   );
   const visibleMatchCards = useMemo(
     () =>
-      visibleMatches.map(match => {
+      getPadelIndividualVisibleMatches(visibleMatches, matchesSubTab, isOrganizer, loggedInPlayerId).map(match => {
         const breakdown = matchBreakdowns.get(match.id) ?? null;
         const team1 = getPadelIndividualTeamPlayerIds(match, 1);
         const team2 = getPadelIndividualTeamPlayerIds(match, 2);
@@ -285,7 +343,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
           favoriteLabel,
         };
       }),
-    [matchBreakdowns, playerMap, visibleMatches],
+    [matchBreakdowns, playerMap, visibleMatches, matchesSubTab, isOrganizer, loggedInPlayerId],
   );
 
   const selectedMatchBreakdown = selectedMatchId ? matchBreakdowns.get(selectedMatchId) ?? null : null;
@@ -330,13 +388,14 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
     setMatchFeedback(null);
   };
 
-  const handleEditMatch = (match: Match) => {
+  const handleEditMatch = (match: Match, mode: MatchFormState['mode'] = 'result') => {
     if (!canManageMatch(match, isOrganizer, loggedInPlayerId)) return;
     editingSnapshot.current = match;
     const team1PlayerIds = getPadelIndividualTeamPlayerIds(match, 1);
     const team2PlayerIds = getPadelIndividualTeamPlayerIds(match, 2);
     setMatchFeedback(null);
     setMatchForm({
+      mode,
       editingMatchId: match.id,
       team1Player1Id: team1PlayerIds[0] ?? '',
       team1Player2Id: team1PlayerIds[1] ?? '',
@@ -345,6 +404,8 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
       score1: match.score1 !== null ? String(match.score1) : '',
       score2: match.score2 !== null ? String(match.score2) : '',
       completedAt: toDateTimeLocalValue(match.completedAt ?? match.scheduledTime ?? new Date().toISOString()),
+      location: match.location ?? '',
+      field: match.field ?? '',
       error: null,
     });
     setActiveTab('matches');
@@ -359,6 +420,13 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
     if (!isOrganizer && (!loggedInPlayerId || !ids.includes(loggedInPlayerId))) {
       return 'Puoi registrare solo partite in cui sei presente.';
     }
+    if (!matchForm.completedAt) return 'Inserisci la data della partita.';
+    if (Number.isNaN(new Date(matchForm.completedAt).getTime())) return 'Inserisci una data valida.';
+    if (matchForm.mode === 'booking') {
+      if (new Date(matchForm.completedAt).getTime() <= Date.now()) return 'Seleziona una data e un orario futuri.';
+      if (!matchForm.location.trim() || !matchForm.field.trim()) return 'Inserisci il luogo e il campo della partita.';
+      return null;
+    }
     const scoreError = validateMatchScores(matchForm.score1, matchForm.score2);
     if (scoreError) return scoreError;
     const score1 = Number(matchForm.score1);
@@ -367,8 +435,6 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
       return 'Inserisci solo numeri validi maggiori o uguali a zero.';
     }
     if (score1 === score2) return 'Nel padel individuale il risultato non può terminare in parità.';
-    if (!matchForm.completedAt) return 'Inserisci la data della partita.';
-    if (Number.isNaN(new Date(matchForm.completedAt).getTime())) return 'Inserisci una data valida.';
     if (!previewInfo) return 'Completa le due coppie per calcolare la fascia partita.';
     return null;
   };
@@ -396,12 +462,20 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
       player2Id: matchForm.team2Player1Id,
       team1PlayerIds: [matchForm.team1Player1Id, matchForm.team1Player2Id],
       team2PlayerIds: [matchForm.team2Player1Id, matchForm.team2Player2Id],
-      score1: Number(matchForm.score1),
-      score2: Number(matchForm.score2),
-      status: 'completed',
-      completedAt: matchForm.completedAt,
-      monthKey: matchForm.completedAt.slice(0, 7),
+      score1: matchForm.mode === 'booking' ? null : Number(matchForm.score1),
+      score2: matchForm.mode === 'booking' ? null : Number(matchForm.score2),
+      status: matchForm.mode === 'booking' ? 'scheduled' : 'completed',
+      location: matchForm.location.trim(),
+      field: matchForm.field.trim(),
+      ...(matchForm.mode === 'booking'
+        ? { scheduledTime: new Date(matchForm.completedAt).toISOString() }
+        : { completedAt: matchForm.completedAt, monthKey: matchForm.completedAt.slice(0, 7) }),
     };
+    if (matchForm.mode === 'booking' && (
+      existing?.scheduledTime !== nextMatch.scheduledTime
+      || existing?.location !== nextMatch.location
+      || existing?.field !== nextMatch.field
+    )) delete nextMatch.slotId;
 
     setIsSavingMatch(true);
     setMatchFeedback(null);
@@ -415,7 +489,8 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
       });
       resetMatchForm();
       setIsMatchFormOpen(false);
-      setMatchFeedback(matchForm.editingMatchId ? 'Risultato aggiornato correttamente.' : 'Partita registrata correttamente.');
+      setMatchesSubTab(matchForm.mode === 'booking' ? 'booked' : isOrganizer ? 'all' : 'completed_mine');
+      setMatchFeedback(matchForm.mode === 'booking' ? 'Prenotazione salvata correttamente.' : matchForm.editingMatchId ? 'Risultato aggiornato correttamente.' : 'Partita registrata correttamente.');
     } catch (error) {
       console.error('Errore salvataggio partita ranking padel individuale', error);
       setMatchForm(previous => ({ ...previous, error: error instanceof Error ? error.message : 'Salvataggio non riuscito. Riprova.' }));
@@ -438,6 +513,26 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
       setMatchFeedback('Partita eliminata correttamente.');
     } catch (error) {
       console.error('Errore eliminazione partita ranking padel individuale', error);
+      setMatchFeedback(error instanceof Error ? error.message : 'Eliminazione non riuscita. Riprova.');
+    } finally {
+      setIsSavingMatch(false);
+    }
+  };
+
+  const handleResetMatchResult = async (match: Match) => {
+    if (!canManageMatch(match, isOrganizer, loggedInPlayerId) || isSavingMatch) return;
+    if (!window.confirm('Eliminare solo il risultato? La partita e gli eventuali dati della prenotazione vengono conservati.')) return;
+    setIsSavingMatch(true);
+    setMatchFeedback(null);
+    try {
+      await onSaveRankingData({
+        ...rankingData,
+        matches: rankingData.matches.map(item => item.id === match.id ? resetPadelIndividualMatchResult(item) : item),
+      });
+      if (selectedMatchId === match.id) setSelectedMatchId(null);
+      setMatchFeedback('Risultato eliminato. La partita è stata conservata.');
+    } catch (error) {
+      console.error('Errore eliminazione risultato ranking padel individuale', error);
       setMatchFeedback(error instanceof Error ? error.message : 'Eliminazione non riuscita. Riprova.');
     } finally {
       setIsSavingMatch(false);
@@ -730,6 +825,129 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
   );
 
   const pairOptions = autoQualifiedIds.map(playerId => playerMap.get(playerId)).filter(Boolean) as Player[];
+  const renderPlayerContacts = (player: Player) => {
+    const whatsappPhone = player.phone?.replace(/[^0-9]/g, '') ?? '';
+    const telPhone = player.phone?.replace(/[^\d+]/g, '') ?? '';
+    return whatsappPhone ? (
+      <div className="flex flex-wrap gap-2">
+        <a href={`tel:${telPhone}`} className="inline-flex items-center gap-2 rounded-lg bg-tertiary px-3 py-2 text-sm font-semibold" aria-label={`Chiama ${player.name}`}>
+          <PhoneIcon className="w-4 h-4" /> Chiama
+        </a>
+        <a href={`https://wa.me/${whatsappPhone}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-green-600 hover:bg-green-700 px-3 py-2 text-sm font-semibold text-white" aria-label={`WhatsApp ${player.name}`}>
+          <WhatsAppIcon className="w-4 h-4" /> WhatsApp
+        </a>
+        <button type="button" onClick={() => onPlayerContact(player)} className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-white">Contatta</button>
+      </div>
+    ) : <span className="text-sm text-text-secondary">Numero non disponibile</span>;
+  };
+  const getMasterStatus = (entry: typeof ranking[number]) => entry.qualifiedForMaster
+    ? 'Qualificato al Master'
+    : entry.eligibleForMaster ? 'In corsa per il Master' : `Minimo ${effectiveConfig.masterMinMatches} partite`;
+  const renderAvailability = (playerId: string) => {
+    const summary = getAvailabilitySummary(rankingData.availabilities?.[playerId]);
+    return <div className="text-sm space-y-1"><div className={summary.status === 'Non disponibile' ? 'text-red-400' : summary.status === 'Non dichiarata' ? 'text-text-secondary' : 'text-green-400'}>{summary.status}</div>{summary.details && <div className="text-text-secondary">{summary.details}</div>}</div>;
+  };
+  const openBooking = (opponentId?: string) => {
+    resetMatchForm();
+    setMatchForm(previous => ({ ...previous, mode: 'booking', team2Player1Id: opponentId ?? '' }));
+    setActiveTab('matches');
+    setIsMatchFormOpen(true);
+  };
+  const renderClubContacts = () => (
+    <div className="flex flex-wrap justify-end gap-2">
+      <a href="tel:+393896556476" className="inline-flex items-center gap-2 bg-tertiary hover:bg-tertiary/80 text-text-primary font-bold px-4 py-2 rounded-lg"><PhoneIcon className="w-5 h-5" />Chiama circolo</a>
+      <a href="https://wa.me/393896556476" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 bg-green-600 hover:bg-green-700 text-white font-bold px-4 py-2 rounded-lg"><WhatsAppIcon className="w-5 h-5" />Contatta circolo</a>
+    </div>
+  );
+  const getPlayerBand = (entry: typeof ranking[number]) => {
+    if (!currentPlayerRankingEntry || entry.player.id === loggedInPlayerId) return null;
+    const band = getPadelIndividualDiffBand(Math.abs(currentPlayerRankingEntry.points - entry.points), effectiveConfig);
+    return band === 'balanced' ? 'low' : band;
+  };
+  const getPlayerRowClass = (entry: typeof ranking[number]) => entry.player.id === loggedInPlayerId
+    ? 'bg-accent/20 ring-2 ring-inset ring-accent/70 border-l-4 border-accent'
+    : getPlayerBand(entry) ? getOpponentBandRowClass(getPlayerBand(entry)!) : '';
+  const renderRecentForm = (playerId: string) => {
+    const history = playerHistories.get(playerId) ?? [];
+    return <span className="font-mono text-xs tracking-wide">{history.length ? history.slice(-5).map(item => item.breakdown.outcome === 'win' ? 'W' : 'L').join(' ') : '—'}</span>;
+  };
+  const renderPlayerTrend = (playerId: string) => {
+    const lastPoints = playerHistories.get(playerId)?.at(-1)?.breakdown.totalPoints ?? 0;
+    return <span className="flex items-center gap-1 text-xs text-text-secondary font-normal mt-1">
+      {lastPoints > 0 ? <ArrowUpIcon className="w-4 h-4 text-green-400" /> : lastPoints < 0 ? <ArrowDownIcon className="w-4 h-4 text-red-400" /> : <span>•</span>}
+      trend recente
+    </span>;
+  };
+  const renderLastMatchPoints = (playerId: string) => {
+    const last = playerHistories.get(playerId)?.at(-1);
+    return last ? <div className="text-xs text-text-secondary space-y-1">
+      <div>Risultato ({last.breakdown.outcome === 'win' ? 'Vittoria' : 'Sconfitta'}): {last.breakdown.resultPoints} pt</div>
+      <div>Game fatti: {last.breakdown.teamSide === 1 ? last.match.score1 : last.match.score2} (+{last.breakdown.wonGamesPoints} pt)</div>
+      <div>Partecipazione: +{last.breakdown.participationPoints} pt</div>
+      <div className="border-t border-tertiary/50 pt-1 font-semibold text-text-primary">Totale: {last.breakdown.totalPoints > 0 ? '+' : ''}{last.breakdown.totalPoints} pt</div>
+    </div> : <span className="text-xs text-text-secondary">Nessuna partita completata</span>;
+  };
+  const renderPlayerSlots = (entry: typeof ranking[number]) => (
+    <div className="text-xs text-text-secondary space-y-1">
+      <div>{visibleMatches.filter(match => match.status === 'scheduled' && matchIncludesPlayer(match, entry.player.id)).length} prenotazioni attive</div>
+      <div>Ultima: {entry.lastMatchAt ? formatDateTime(entry.lastMatchAt) : 'Nessuna'}</div>
+    </div>
+  );
+  const renderRankingActions = (entry: typeof ranking[number]) => (
+    <div className="space-y-2">
+      <button type="button" onClick={() => setSelectedPlayerId(entry.player.id)} className="px-3 py-2 rounded-lg bg-tertiary text-sm font-semibold">Profilo e statistiche</button>
+      {renderPlayerContacts(entry.player)}
+      {(isOrganizer || currentPlayer && entry.player.id !== loggedInPlayerId) && (
+        <button type="button" onClick={() => openBooking(entry.player.id)} className="px-3 py-2 rounded-lg bg-accent text-white text-sm font-semibold">Crea partita</button>
+      )}
+    </div>
+  );
+  const renderMatchActions = (match: Match) => (
+    <div className="flex flex-wrap gap-2">
+      {matchBreakdowns.has(match.id) && (
+        <button onClick={() => {
+          setSelectedMatchId(match.id);
+          requestAnimationFrame(() => pointsRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' }));
+        }} className="px-3 py-1 rounded bg-accent text-white text-xs font-semibold">Dettaglio punti</button>
+      )}
+      {canManageMatch(match, isOrganizer, loggedInPlayerId) && (
+        <>
+          <button disabled={isSavingMatch} onClick={() => handleEditMatch(match)} className="px-3 py-1 rounded bg-tertiary text-text-primary text-xs font-semibold">{match.status === 'completed' ? 'Modifica risultato' : 'Inserisci risultato'}</button>
+          {match.status !== 'completed' && (
+            <button disabled={isSavingMatch} onClick={() => handleEditMatch(match, 'booking')} className="px-3 py-1 rounded bg-highlight text-white text-xs font-semibold">{match.status === 'scheduled' ? 'Modifica prenotazione' : 'Prenota partita'}</button>
+          )}
+          {match.status === 'completed' && (
+            <button disabled={isSavingMatch} onClick={() => handleResetMatchResult(match)} className="px-3 py-1 rounded bg-primary border border-tertiary text-text-primary text-xs font-semibold">Elimina risultato</button>
+          )}
+          <button disabled={isSavingMatch} onClick={() => handleDeleteMatch(match)} className="px-3 py-1 rounded bg-red-600 text-white text-xs font-semibold">{match.status === 'scheduled' ? 'Annulla prenotazione' : 'Elimina partita'}</button>
+        </>
+      )}
+    </div>
+  );
+  const renderMatchContacts = (match: Match) => match.status === 'scheduled' && canManageMatch(match, isOrganizer, loggedInPlayerId) ? (
+    <div className="space-y-2">
+      {[...getPadelIndividualTeamPlayerIds(match, 1), ...getPadelIndividualTeamPlayerIds(match, 2)]
+        .filter(id => id !== loggedInPlayerId)
+        .map(id => {
+          const player = playerMap.get(id);
+          return player ? <div key={id} className="flex flex-wrap items-center gap-2 text-sm"><span>{player.name}</span>{renderPlayerContacts(player)}</div> : null;
+        })}
+    </div>
+  ) : null;
+  const renderMatchStatus = (match: Match) => (
+    <span className={`inline-flex px-2.5 py-1 rounded text-xs font-semibold ${match.status === 'completed' ? 'bg-green-600 text-white' : match.status === 'scheduled' ? 'bg-accent/20 text-accent' : 'bg-tertiary text-text-secondary'}`}>
+      {match.status === 'completed' ? 'Completata' : match.status === 'scheduled' ? 'Prenotata' : 'Da organizzare'}
+    </span>
+  );
+  const renderMatchPoints = (match: Match) => (
+    <div className="space-y-1 text-xs mt-2">
+      {matchBreakdowns.get(match.id)?.players.map(player => (
+        <div key={player.playerId} className={player.totalPoints >= 0 ? 'text-green-400' : 'text-red-400'}>
+          {playerMap.get(player.playerId)?.name ?? player.playerId} {player.totalPoints > 0 ? '+' : ''}{player.totalPoints} pt
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div ref={sectionRef} className="min-w-0 space-y-4 sm:space-y-6 scroll-mt-4">
@@ -766,12 +984,24 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
 
       {activeTab === 'ranking' && (
         <div className="space-y-4 sm:space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             <div className="bg-secondary rounded-xl p-5 shadow-lg">
-              <div className="text-sm text-text-secondary">Re del ranking</div>
+              <div className="text-sm text-text-secondary">Leader attuale</div>
               <div className="text-xl font-bold mt-2">{awards.rankingKing?.player.name ?? 'Nessuno'}</div>
               <div className="text-accent font-semibold mt-1">{awards.rankingKing?.points ?? 0} pt</div>
             </div>
+            <div className="bg-secondary rounded-xl p-5 shadow-lg">
+              <div className="text-sm text-text-secondary">Master finale</div>
+              <div className="text-xl font-bold mt-2">{autoQualifiedIds.length}/{effectiveConfig.masterSize} qualificati</div>
+              <div className="text-text-secondary mt-1">Top {effectiveConfig.masterSize} con almeno {effectiveConfig.masterMinMatches} partite.</div>
+            </div>
+            <div className="bg-secondary rounded-xl p-5 shadow-lg">
+              <div className="text-sm text-text-secondary">Partite in programma</div>
+              <div className="text-xl font-bold mt-2">{visibleMatches.filter(match => match.status === 'scheduled').length}</div>
+              <div className="text-text-secondary mt-1">Prenotazioni attive nel calendario ranking.</div>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             <div className="bg-secondary rounded-xl p-5 shadow-lg">
               <div className="text-sm text-text-secondary">Premio fedeltà</div>
               <div className="text-xl font-bold mt-2">{awards.fidelityLeaders.map(entry => entry.player.name).join(', ') || 'Nessuno'}</div>
@@ -791,34 +1021,138 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
             </div>
           </div>
 
-          <div className="bg-secondary rounded-xl shadow-lg p-5 overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
+          {renderClubContacts()}
+          <div className="bg-secondary rounded-xl shadow-lg p-4 sm:p-5 space-y-4">
+            <div>
+              <h3 className="text-lg font-bold text-accent">Ricerca e filtri ranking</h3>
+              <p className="text-sm text-text-secondary mt-1">Cerca giocatori per nome, filtra per punti e disponibilità.</p>
+            </div>
+            <div className="flex gap-2 items-end">
+              <label className="flex-1 text-xs font-semibold text-text-secondary">
+                Cerca giocatore
+                <input type="search" value={rankingSearchInput} onChange={event => setRankingSearchInput(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') setRankingSearch(rankingSearchInput); }} placeholder="Nome o ID giocatore" className="mt-1 w-full bg-primary border border-tertiary rounded-lg px-3 py-2 text-sm text-text-primary" />
+              </label>
+              <button type="button" onClick={() => setRankingSearch(rankingSearchInput)} className="px-4 py-2 rounded-lg bg-accent text-primary font-semibold text-sm">OK</button>
+            </div>
+            <div>
+              <div className="flex items-center justify-between mb-2 text-xs font-semibold">
+                <span className="text-text-secondary">Punti classifica</span>
+                <span className="text-accent">{effectiveRangeMin} – {effectiveRangeMax} <span className="text-text-secondary">/ {maxPossiblePoints}</span></span>
+              </div>
+              <div className="relative h-8 flex items-center px-1">
+                <div className="absolute left-1 right-1 h-1 bg-tertiary rounded" />
+                <div className="absolute h-1 bg-accent rounded" style={{
+                  left: `calc(${maxPossiblePoints > minPossiblePoints ? (effectiveRangeMin - minPossiblePoints) / (maxPossiblePoints - minPossiblePoints) * 100 : 0}% + 4px)`,
+                  right: `calc(${maxPossiblePoints > minPossiblePoints ? (maxPossiblePoints - effectiveRangeMax) / (maxPossiblePoints - minPossiblePoints) * 100 : 0}% + 4px)`,
+                }} />
+                <input aria-label="Punti minimi" type="range" className="dual-range" min={minPossiblePoints} max={maxPossiblePoints} step="0.1" value={effectiveRangeMin} onChange={event => setRankingRangeMin(Math.min(Number(event.target.value), effectiveRangeMax))} />
+                <input aria-label="Punti massimi" type="range" className="dual-range" min={minPossiblePoints} max={maxPossiblePoints} step="0.1" value={effectiveRangeMax} onChange={event => setRankingRangeMax(Math.max(Number(event.target.value), effectiveRangeMin))} />
+              </div>
+            </div>
+            <div>
+              <div className="text-xs font-semibold text-text-secondary mb-2">Giorni disponibili</div>
+              <div className="flex flex-wrap gap-2">{AVAILABILITY_DAYS.map(day => (
+                <button key={day.value} type="button" aria-pressed={filterAvailDays.includes(day.value)} onClick={() => setFilterAvailDays(previous => toggleArrayValue(previous, day.value))} className={`px-3 py-1 rounded-lg border text-xs font-semibold ${filterAvailDays.includes(day.value) ? 'bg-highlight text-white border-highlight' : 'bg-primary border-tertiary text-text-primary'}`}>{day.shortLabel}</button>
+              ))}</div>
+            </div>
+            <div>
+              <div className="text-xs font-semibold text-text-secondary mb-2">Fasce orarie</div>
+              <div className="flex flex-wrap gap-2">{AVAILABILITY_PERIODS.map(period => (
+                <button key={period.value} type="button" aria-pressed={filterAvailPeriods.includes(period.value)} onClick={() => setFilterAvailPeriods(previous => toggleArrayValue(previous, period.value))} className={`px-3 py-1 rounded-lg border text-xs font-semibold ${filterAvailPeriods.includes(period.value) ? 'bg-highlight text-white border-highlight' : 'bg-primary border-tertiary text-text-primary'}`}>{period.label}</button>
+              ))}</div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-sm text-text-secondary">{filteredRanking.length} risultati su {ranking.length}</span>
+              <button type="button" onClick={resetRankingFilters} disabled={!hasActiveRankingFilters} className="px-3 py-2 rounded bg-tertiary text-text-primary text-xs font-semibold disabled:opacity-50">Reset filtri</button>
+            </div>
+          </div>
+          {currentPlayerRankingEntry && !filteredRanking.some(entry => entry.player.id === loggedInPlayerId) && (
+            <div className="bg-accent/15 border border-accent/50 rounded-xl p-4">
+              <div className="text-xs font-semibold text-accent uppercase">La tua posizione reale</div>
+              <p className="mt-2">#{currentPlayerRankingEntry.rank} · {currentPlayerRankingEntry.player.name} · {currentPlayerRankingEntry.points} pt</p>
+            </div>
+          )}
+          <div className="bg-secondary rounded-xl shadow-lg p-4 sm:p-6 space-y-4">
+            {currentPlayerRankingEntry && (
+              <div className="space-y-2 text-xs text-text-secondary">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-semibold">Fascia avversario:</span>
+                  {([
+                    ['low', `Pari livello (0–${effectiveConfig.diffBandLowMax} pt di differenza)`],
+                    ['medium', `Medio livello (${effectiveConfig.diffBandLowMax + 1}–${effectiveConfig.diffBandMediumMax} pt di differenza)`],
+                    ['high', `Alto livello (${effectiveConfig.diffBandMediumMax + 1}+ pt di differenza)`],
+                  ] as const).map(([band, label]) => <span key={band} className="flex items-center gap-1.5"><span className={`inline-block h-3 w-3 rounded-sm ${OPPONENT_BAND_STYLES[band].legend}`} />{label}</span>)}
+                </div>
+                <p>Confronto individuale indicativo: nel padel i punti sfida dipendono dalla somma dei punti delle due coppie.</p>
+              </div>
+            )}
+            <div className="sm:hidden space-y-3">
+              {filteredRanking.map(entry => (
+                <article key={entry.player.id} className={`rounded-xl border border-tertiary/40 p-4 space-y-3 ${getPlayerRowClass(entry)}`}>
+                  <div className="flex items-start gap-3">
+                    <img src={entry.player.avatar} alt="" className="w-10 h-10 rounded-full object-cover" />
+                    <div className="min-w-0 flex-1">
+                      <button type="button" onClick={() => setSelectedPlayerId(entry.player.id)} className="font-semibold text-left hover:underline break-words">{entry.rank}. {entry.player.name}</button>
+                      {entry.player.id === loggedInPlayerId && <span className="ml-2 text-xs text-accent">Tu</span>}
+                      <div className="text-xs text-text-secondary">Base {entry.startingPoints} pt</div>
+                    </div>
+                    <strong className="text-accent shrink-0">{entry.points} pt</strong>
+                  </div>
+                  {renderPlayerTrend(entry.player.id)}
+                  <div className="grid grid-cols-3 gap-2 text-sm">
+                    <div>Partite <strong>{entry.matchesPlayed}</strong></div>
+                    <div>Vinte <strong>{entry.wins}</strong></div>
+                    <div>Perse <strong>{entry.losses}</strong></div>
+                  </div>
+                  <div className="text-xs text-text-secondary">
+                    Presenza +{entry.participationBonus} pt · Game +{entry.wonGamesBonus} pt · {entry.distinctPartners} compagni diversi
+                  </div>
+                  <div>Serie: {renderRecentForm(entry.player.id)}</div>
+                  {renderLastMatchPoints(entry.player.id)}
+                  {renderPlayerSlots(entry)}
+                  {renderAvailability(entry.player.id)}
+                  <div className="text-xs text-accent">{getMasterStatus(entry)}</div>
+                  {renderRankingActions(entry)}
+                </article>
+              ))}
+            </div>
+            <div className="hidden sm:block overflow-x-auto">
+            <table className="w-full min-w-[1120px] text-sm">
               <thead>
                 <tr className="text-left text-text-secondary border-b border-tertiary/50">
-                  <th className="py-3 pr-3">#</th>
+                  <th className="py-3 pr-3">Rank</th>
                   <th className="py-3 pr-3">Giocatore</th>
                   <th className="py-3 pr-3">Punti</th>
+                  {currentPlayerRankingEntry && <th className="py-3 pr-3">Punti sfida (base)</th>}
+                  <th className="py-3 pr-3">Serie</th>
                   <th className="py-3 pr-3">Partite</th>
-                  <th className="py-3 pr-3">Vittorie</th>
-                  <th className="py-3 pr-3">Bonus partecipazione</th>
-                  <th className="py-3 pr-3">Bonus game</th>
+                  <th className="py-3 pr-3">Bonus/Malus</th>
+                  <th className="py-3 pr-3">Slot</th>
+                  <th className="py-3 pr-3">Disponibilità</th>
                   <th className="py-3 pr-3">Compagni diversi</th>
                   <th className="py-3">Master</th>
+                  <th className="py-3 pl-3">Azioni</th>
                 </tr>
               </thead>
               <tbody>
-                {ranking.map(entry => (
-                  <tr key={entry.player.id} className="border-b border-tertiary/20 last:border-0">
+                {filteredRanking.map(entry => (
+                  <tr key={entry.player.id} className={`border-b border-tertiary/40 last:border-0 align-top transition-colors ${getPlayerRowClass(entry)}`}>
                     <td className="py-3 pr-3 font-semibold">{entry.rank}</td>
                     <td className="py-3 pr-3">
-                      <div className="font-semibold text-text-primary">{entry.player.name}</div>
+                      <img src={entry.player.avatar} alt="" className="w-7 h-7 rounded-full object-cover inline-block mr-2" />
+                      <button type="button" onClick={() => setSelectedPlayerId(entry.player.id)} className="font-semibold text-text-primary text-left hover:underline">{entry.player.name}</button>
+                      {entry.player.id === loggedInPlayerId && <span className="ml-2 text-xs text-accent">Tu</span>}
                       <div className="text-xs text-text-secondary">Start {entry.startingPoints} pt</div>
                     </td>
-                    <td className="py-3 pr-3 font-bold text-accent">{entry.points}</td>
-                    <td className="py-3 pr-3">{entry.matchesPlayed}</td>
-                    <td className="py-3 pr-3">{entry.wins}</td>
-                    <td className="py-3 pr-3">+{entry.participationBonus}</td>
-                    <td className="py-3 pr-3">+{entry.wonGamesBonus}</td>
+                    <td className="py-3 pr-3 font-bold text-accent">{entry.points}{renderPlayerTrend(entry.player.id)}</td>
+                    {currentPlayerRankingEntry && (
+                      <td className="py-3 pr-3 text-xs text-text-secondary">{entry.player.id === loggedInPlayerId ? 'Tu' : <button type="button" onClick={() => openBooking(entry.player.id)} className="text-accent hover:underline">Scegli le coppie per il calcolo</button>}</td>
+                    )}
+                    <td className="py-3 pr-3">{renderRecentForm(entry.player.id)}</td>
+                    <td className="py-3 pr-3">{entry.matchesPlayed} giocate<div className="text-xs text-text-secondary mt-1">{entry.wins}V · {entry.losses}P</div></td>
+                    <td className="py-3 pr-3">{renderLastMatchPoints(entry.player.id)}</td>
+                    <td className="py-3 pr-3">{renderPlayerSlots(entry)}</td>
+                    <td className="py-3 pr-3">{renderAvailability(entry.player.id)}</td>
                     <td className="py-3 pr-3">{entry.distinctPartners}</td>
                     <td className="py-3">
                       {entry.qualifiedForMaster ? (
@@ -829,15 +1163,15 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                         <span className="inline-flex rounded-full bg-tertiary text-text-secondary px-2.5 py-1 text-xs font-semibold">Minimo {effectiveConfig.masterMinMatches} partite</span>
                       )}
                     </td>
+                    <td className="py-3 pl-3 space-y-2">
+                      {renderRankingActions(entry)}
+                    </td>
                   </tr>
                 ))}
-                {ranking.length === 0 && (
-                  <tr>
-                    <td colSpan={9} className="py-8 text-center text-text-secondary">Nessun partecipante confermato nel ranking.</td>
-                  </tr>
-                )}
               </tbody>
             </table>
+            </div>
+            {filteredRanking.length === 0 && <p className="py-8 text-center text-text-secondary">{ranking.length === 0 ? 'Nessun partecipante confermato nel ranking.' : 'Nessun giocatore corrisponde alla ricerca.'}</p>}
           </div>
         </div>
       )}
@@ -851,21 +1185,17 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
               availabilities={rankingData.availabilities}
               onAvailability={() => setActiveTab('availability')}
               onPlayerContact={onPlayerContact}
+              onChallenge={playerId => openBooking(playerId)}
               description="Giocatori con almeno un giorno e una fascia oraria in comune con te. Nel ranking Padel a partner liberi la compatibilità è con il singolo avversario: concordate anche la presenza degli altri due giocatori."
             />
           )}
-          <div className="bg-secondary rounded-xl shadow-lg p-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-text-secondary">Registra la partita o gestisci i tuoi risultati dallo storico.</p>
-            <button disabled={(!isOrganizer && !currentPlayer) || isSavingMatch} onClick={() => { resetMatchForm(); setIsMatchFormOpen(true); }}
-              className="bg-highlight text-white px-4 py-2 rounded-lg font-bold disabled:opacity-50">Inserisci risultato</button>
-          </div>
           {matchFeedback && <p role="status" className="rounded-lg border border-tertiary p-3">{matchFeedback}</p>}
-          {isMatchFormOpen && <CenteredDialog title={matchForm.editingMatchId ? 'Modifica risultato' : 'Registra partita'} wide busy={isSavingMatch} onClose={() => setIsMatchFormOpen(false)}>
+          {isMatchFormOpen && <CenteredDialog title={matchForm.mode === 'booking' ? (matchForm.editingMatchId ? 'Modifica prenotazione' : 'Prenota partita') : matchForm.editingMatchId ? 'Modifica risultato' : 'Registra partita'} wide busy={isSavingMatch} onClose={() => setIsMatchFormOpen(false)}>
           <fieldset disabled={isSavingMatch} className="space-y-4">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
-                <h3 className="text-lg font-bold text-accent">Registra partita</h3>
-                <p className="text-sm text-text-secondary">Scegli 4 giocatori distinti, inserisci i game e verifica fascia e coppia favorita prima del salvataggio.</p>
+                <h3 className="text-lg font-bold text-accent">{matchForm.mode === 'booking' ? 'Prenota partita' : 'Registra partita'}</h3>
+                <p className="text-sm text-text-secondary">{matchForm.mode === 'booking' ? 'Scegli 4 giocatori, data, luogo e campo già concordati con il circolo. Il salvataggio registra la partita nel calendario e non prenota il campo presso il centro.' : 'Scegli 4 giocatori distinti, inserisci i game e verifica fascia e coppia favorita prima del salvataggio.'}</p>
               </div>
               {matchForm.editingMatchId && (
                 <button onClick={resetMatchForm} className="px-3 py-2 rounded bg-tertiary text-text-primary text-sm font-semibold">Nuova partita</button>
@@ -899,13 +1229,23 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                   </div>
                 </div>
 
-                <MatchScoreFields names={[getPairNameByIds(previewTeam1, playerMap) || 'Coppia 1', getPairNameByIds(previewTeam2, playerMap) || 'Coppia 2']}
+                {matchForm.mode === 'result' && <MatchScoreFields names={[getPairNameByIds(previewTeam1, playerMap) || 'Coppia 1', getPairNameByIds(previewTeam2, playerMap) || 'Coppia 2']}
                   scores={[matchForm.score1, matchForm.score2]} disabled={isSavingMatch}
-                  onChange={(side, value) => setMatchForm(previous => ({ ...previous, [side === 0 ? 'score1' : 'score2']: value, error: null }))} />
+                  onChange={(side, value) => setMatchForm(previous => ({ ...previous, [side === 0 ? 'score1' : 'score2']: value, error: null }))} />}
                   <div>
                     <label className="block text-xs font-semibold text-text-secondary mb-1">Data partita</label>
                     <input type="datetime-local" value={matchForm.completedAt} onChange={event => setMatchForm(previous => ({ ...previous, completedAt: event.target.value, error: null }))} className="w-full bg-primary border border-tertiary rounded-lg p-2 text-text-primary" />
                 </div>
+                {matchForm.mode === 'booking' && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="text-sm text-text-secondary">Luogo
+                      <input value={matchForm.location} onChange={event => setMatchForm(previous => ({ ...previous, location: event.target.value, error: null }))} className="mt-1 w-full bg-primary border border-tertiary rounded-lg p-2 text-text-primary" />
+                    </label>
+                    <label className="text-sm text-text-secondary">Campo
+                      <input value={matchForm.field} onChange={event => setMatchForm(previous => ({ ...previous, field: event.target.value, error: null }))} className="mt-1 w-full bg-primary border border-tertiary rounded-lg p-2 text-text-primary" />
+                    </label>
+                  </div>
+                )}
 
                 {matchForm.error && <div className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">{matchForm.error}</div>}
                 {matchFeedback && <div className="rounded-lg border border-green-400/30 bg-green-500/10 px-3 py-2 text-sm text-green-200">{matchFeedback}</div>}
@@ -917,7 +1257,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                     className="inline-flex items-center gap-2 px-4 py-2 rounded bg-accent text-white font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <PlusIcon className="w-4 h-4" />
-                    {isSavingMatch ? 'Salvataggio...' : matchForm.editingMatchId ? 'Aggiorna risultato' : 'Salva risultato'}
+                    {isSavingMatch ? 'Salvataggio...' : matchForm.mode === 'booking' ? 'Salva prenotazione' : matchForm.editingMatchId ? 'Aggiorna risultato' : 'Salva risultato'}
                   </button>
                   {!canSubmitMatch && (
                     <span className="text-sm text-text-secondary">Accedi come organizzatore o come giocatore iscritto per registrare una partita.</span>
@@ -948,6 +1288,16 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                     <div className="rounded-lg border border-tertiary/40 bg-secondary/60 px-3 py-2 text-sm text-text-primary">
                       <span className="text-text-secondary">Favorita:</span> {getPadelIndividualFavoritePairText(previewInfo, previewTeam1, previewTeam2, playerMap)}
                     </div>
+                    <div className="space-y-2 text-sm">
+                      <div className="text-text-secondary">Punti sfida (base, esclusi bonus)</div>
+                      {([1, 2] as const).map(side => (
+                        <div key={side} className="flex flex-wrap items-center gap-2">
+                          <span>Coppia {side}:</span>
+                          <span className="rounded border border-green-400/40 bg-green-500/15 px-2 py-1 text-green-400">Vittoria: {getPadelIndividualResultPoints(previewInfo.band, previewInfo.favoriteSide === side, true, effectiveConfig)} pt</span>
+                          <span className="rounded border border-red-400/40 bg-red-500/15 px-2 py-1 text-red-400">Sconfitta: {getPadelIndividualResultPoints(previewInfo.band, previewInfo.favoriteSide === side, false, effectiveConfig)} pt</span>
+                        </div>
+                      ))}
+                    </div>
                   </>
                 ) : (
                   <div className="text-sm text-text-secondary">Seleziona le due coppie per vedere fascia, differenza e pronostico pre-partita.</div>
@@ -957,42 +1307,52 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
           </fieldset>
           </CenteredDialog>}
 
-          <div className="bg-secondary rounded-xl shadow-lg p-5 space-y-4">
+          <section aria-label="Partite ranking" className="bg-secondary rounded-xl shadow-lg p-4 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Filtra partite">
+                {([
+                  ['booked', isOrganizer ? 'Partite prenotate' : 'Le mie partite prenotate'],
+                  ...(!isOrganizer ? [['completed_mine', 'Le mie partite completate']] : []),
+                  ['all', 'Tutte le partite'],
+                ] as Array<[PadelIndividualMatchesTab, string]>).map(([tab, label]) => (
+                  <button key={tab} type="button" aria-pressed={matchesSubTab === tab} onClick={() => { setMatchesSubTab(tab); setSelectedMatchId(null); }}
+                    className={`px-3 py-2 text-sm font-semibold rounded-full ${matchesSubTab === tab ? 'bg-accent text-white' : 'bg-tertiary text-text-primary'}`}>{label}</button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {renderClubContacts()}
+                <button type="button" disabled={(!isOrganizer && !currentPlayer) || isSavingMatch} onClick={() => openBooking()}
+                  className="bg-accent text-white px-4 py-2 rounded-lg font-bold disabled:opacity-50">Crea partita</button>
+                <button disabled={(!isOrganizer && !currentPlayer) || isSavingMatch} onClick={() => { resetMatchForm(); setIsMatchFormOpen(true); }}
+                  className="bg-highlight text-white px-4 py-2 rounded-lg font-bold disabled:opacity-50">Inserisci risultato</button>
+              </div>
+            </div>
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <div>
-                <h3 className="text-lg font-bold text-accent">Storico partite</h3>
-                <p className="text-sm text-text-secondary">Ogni totale viene ricalcolato in modo deterministico a partire dai punteggi iniziali e dallo storico completo.</p>
+                <h3 className="text-lg font-bold text-accent">{matchesSubTab === 'booked' ? 'Partite prenotate' : matchesSubTab === 'completed_mine' ? 'Le mie partite completate' : 'Tutte le partite'}</h3>
+                <p className="text-sm text-text-secondary">Consulta prenotazioni, risultati e dettagli punti dei quattro giocatori.</p>
               </div>
               {selectedMatchBreakdown && (
                 <button onClick={() => setSelectedMatchId(null)} className="px-3 py-2 rounded bg-tertiary text-text-primary text-sm font-semibold">Chiudi dettaglio punti</button>
               )}
             </div>
 
-            <div className="space-y-3">
+            <div className="sm:hidden space-y-3">
               {visibleMatchCards.map(({ match, breakdown, team1Name, team2Name, favoriteLabel }) => {
                 return (
                   <div key={match.id} className="rounded-xl border border-tertiary/40 bg-primary/30 p-4 space-y-3">
                     <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-3">
                       <div>
                         <div className="font-semibold text-text-primary">{team1Name} vs {team2Name}</div>
-                        <div className="text-sm text-text-secondary mt-1">{formatDateTime(match.completedAt)}</div>
-                        <div className="text-sm font-semibold text-accent mt-1">{match.score1} - {match.score2}</div>
+                        <div className="text-sm text-text-secondary mt-1">{formatDateTime(match.completedAt ?? match.scheduledTime)}</div>
+                        <div className="text-sm text-text-secondary">{[match.location, match.field].filter(Boolean).join(' · ')}</div>
+                        <div className="mt-2">{renderMatchStatus(match)}</div>
+                        {match.status === 'completed' && <div className="text-sm font-semibold mt-1">{match.score1} - {match.score2}</div>}
+                        {renderMatchPoints(match)}
                       </div>
-                      <div className="flex flex-wrap gap-2">
-                        {breakdown && (
-                          <button onClick={() => {
-                            setSelectedMatchId(match.id);
-                            requestAnimationFrame(() => pointsRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' }));
-                          }} className="px-3 py-1 rounded bg-accent text-white text-xs font-semibold">Dettaglio punti</button>
-                        )}
-                        {canManageMatch(match, isOrganizer, loggedInPlayerId) && (
-                          <button disabled={isSavingMatch} onClick={() => handleEditMatch(match)} className="px-3 py-1 rounded bg-tertiary text-text-primary text-xs font-semibold">Modifica risultato</button>
-                        )}
-                        {canManageMatch(match, isOrganizer, loggedInPlayerId) && (
-                          <button disabled={isSavingMatch} onClick={() => handleDeleteMatch(match)} className="px-3 py-1 rounded bg-red-600 text-white text-xs font-semibold">Elimina risultato</button>
-                        )}
-                      </div>
+                      {renderMatchActions(match)}
                     </div>
+                    {renderMatchContacts(match)}
                     {breakdown && (
                       <div className="flex flex-wrap gap-2 text-xs">
                         <span className={`inline-flex rounded-full border px-2.5 py-1 font-semibold ${getPadelIndividualBandTone(breakdown.band)}`}>{getPadelIndividualBandLabel(breakdown.band)}</span>
@@ -1002,8 +1362,26 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                   </div>
                 );
               })}
-              {visibleMatches.length === 0 && <div className="text-sm text-text-secondary">Nessuna partita registrata.</div>}
             </div>
+            <div className="hidden sm:block overflow-x-auto">
+              <table className="w-full min-w-[980px] text-sm">
+                <thead><tr className="text-left text-text-secondary border-b border-tertiary/50">
+                  <th className="py-3 pr-3">Partita</th><th className="py-3 pr-3">Stato</th><th className="py-3 pr-3">Slot</th><th className="py-3 pr-3">Risultato</th><th className="py-3 pr-3">Partite giocate</th><th className="py-3 pr-3">Fascia</th><th className="py-3">Azioni</th>
+                </tr></thead>
+                <tbody>{visibleMatchCards.map(({ match, breakdown, team1Name, team2Name, favoriteLabel }) => (
+                  <tr key={match.id} className="border-b border-tertiary/40 last:border-0 align-top">
+                    <td className="py-4 pr-3 font-semibold">{team1Name}<div className="text-xs text-text-secondary my-1">vs</div>{team2Name}{match.completedAt && <div className="mt-2 text-xs font-normal text-text-secondary">Conclusa il {formatDateTime(match.completedAt)}</div>}</td>
+                    <td className="py-4 pr-3">{renderMatchStatus(match)}</td>
+                    <td className="py-4 pr-3 text-text-secondary">{match.scheduledTime ? formatDateTime(match.scheduledTime) : 'Nessuna prenotazione'}<div className="mt-1">{[match.location, match.field].filter(Boolean).join(' · ')}</div></td>
+                    <td className="py-4 pr-3 font-semibold">{match.status === 'completed' ? `${match.score1} - ${match.score2}` : '—'}{renderMatchPoints(match)}</td>
+                    <td className="py-4 pr-3 text-xs text-text-secondary">{[...getPadelIndividualTeamPlayerIds(match, 1), ...getPadelIndividualTeamPlayerIds(match, 2)].map(id => <div key={id}>{playerMap.get(id)?.name ?? id}: {ranking.find(entry => entry.player.id === id)?.matchesPlayed ?? 0}</div>)}</td>
+                    <td className="py-4 pr-3">{breakdown ? <><span className={`inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ${getPadelIndividualBandTone(breakdown.band)}`}>{getPadelIndividualBandLabel(breakdown.band)}</span><div className="mt-2 text-xs text-text-secondary">Favorita: {favoriteLabel}</div></> : 'Da giocare'}</td>
+                    <td className="py-4 space-y-3">{renderMatchActions(match)}{renderMatchContacts(match)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+            {visibleMatchCards.length === 0 && <div className="text-sm text-text-secondary">{matchesSubTab === 'booked' ? 'Nessuna partita prenotata.' : matchesSubTab === 'completed_mine' ? 'Nessuna partita completata.' : 'Nessuna partita registrata.'}</div>}
 
             {selectedMatchBreakdown && (
               <div ref={pointsRef} className="rounded-xl border border-tertiary/40 bg-primary/30 p-4 overflow-x-auto scroll-mt-4">
@@ -1033,7 +1411,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                 </table>
               </div>
             )}
-          </div>
+          </section>
         </div>
       )}
 
@@ -1611,6 +1989,13 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
             <pre className="whitespace-pre-wrap font-sans text-sm leading-6 text-text-primary">{effectiveRulesText || DEFAULT_PADEL_INDIVIDUAL_RULES}</pre>
           </div>
         </div>
+      )}
+
+      {selectedPlayerProfile && (
+        <PadelIndividualPlayerProfile entry={selectedPlayerProfile} history={selectedPlayerProfile.history}
+          playerMap={playerMap} contacts={renderPlayerContacts(selectedPlayerProfile.player)}
+          availability={renderAvailability(selectedPlayerProfile.player.id)} masterStatus={getMasterStatus(selectedPlayerProfile)}
+          formatDateTime={formatDateTime} onClose={() => setSelectedPlayerId(null)} />
       )}
 
       {activeTab === 'players' && (
