@@ -47,6 +47,7 @@ export const DEFAULT_PADEL_INDIVIDUAL_RULES_CONFIG: SummerRankingRulesConfig = {
   participationBonusEnabled: true,
   participationBase: PADEL_INDIVIDUAL_PARTICIPATION_POINTS,
   participationMonthlyCap: PADEL_INDIVIDUAL_PARTICIPATION_MONTHLY_CAP,
+  participationMonthlyCapUnlimited: false,
   participationWeeklyBonus: 0,
   participationWeeklyMinMatches: 1,
   gameDiffBonusEnabled: false,
@@ -56,6 +57,7 @@ export const DEFAULT_PADEL_INDIVIDUAL_RULES_CONFIG: SummerRankingRulesConfig = {
   wonGamesBonusEnabled: true,
   wonGamesMultiplier: 1,
   wonGamesCap: PADEL_INDIVIDUAL_WON_GAMES_CAP,
+  wonGamesCapUnlimited: false,
   inactivityMalusEnabled: false,
   inactivityMalusPoints: 0,
   inactivityMalusDays: 999,
@@ -73,6 +75,7 @@ export const normalizePadelIndividualRulesConfig = (config?: Partial<SummerRanki
   participationBonusEnabled: config?.participationBonusEnabled ?? DEFAULT_PADEL_INDIVIDUAL_RULES_CONFIG.participationBonusEnabled,
   participationBase: Number.isFinite(config?.participationBase) ? Number(config!.participationBase) : DEFAULT_PADEL_INDIVIDUAL_RULES_CONFIG.participationBase,
   participationMonthlyCap: Number.isFinite(config?.participationMonthlyCap) ? Math.max(0, Number(config!.participationMonthlyCap)) : DEFAULT_PADEL_INDIVIDUAL_RULES_CONFIG.participationMonthlyCap,
+  participationMonthlyCapUnlimited: config?.participationMonthlyCapUnlimited ?? DEFAULT_PADEL_INDIVIDUAL_RULES_CONFIG.participationMonthlyCapUnlimited,
   participationWeeklyBonus: 0,
   participationWeeklyMinMatches: 1,
   gameDiffBonusEnabled: false,
@@ -82,6 +85,7 @@ export const normalizePadelIndividualRulesConfig = (config?: Partial<SummerRanki
   wonGamesBonusEnabled: config?.wonGamesBonusEnabled ?? DEFAULT_PADEL_INDIVIDUAL_RULES_CONFIG.wonGamesBonusEnabled,
   wonGamesMultiplier: Number.isFinite(config?.wonGamesMultiplier) ? Math.max(0, Number(config!.wonGamesMultiplier)) : DEFAULT_PADEL_INDIVIDUAL_RULES_CONFIG.wonGamesMultiplier,
   wonGamesCap: Number.isFinite(config?.wonGamesCap) ? Math.max(0, Number(config!.wonGamesCap)) : DEFAULT_PADEL_INDIVIDUAL_RULES_CONFIG.wonGamesCap,
+  wonGamesCapUnlimited: config?.wonGamesCapUnlimited ?? DEFAULT_PADEL_INDIVIDUAL_RULES_CONFIG.wonGamesCapUnlimited,
   inactivityMalusEnabled: false,
   inactivityMalusPoints: 0,
   inactivityMalusDays: DEFAULT_PADEL_INDIVIDUAL_RULES_CONFIG.inactivityMalusDays,
@@ -105,8 +109,8 @@ export const generatePadelIndividualRulesText = (config?: Partial<SummerRankingR
     `• Partita equilibrata: vincitori ${cfg.favoriteWinLow > 0 ? '+' : ''}${cfg.favoriteWinLow}, sconfitti ${cfg.favoriteLossLow > 0 ? '+' : ''}${cfg.favoriteLossLow}.`,
     `• Differenza media: favoriti ${cfg.favoriteWinMedium > 0 ? '+' : ''}${cfg.favoriteWinMedium} se vincono e ${cfg.favoriteLossMedium > 0 ? '+' : ''}${cfg.favoriteLossMedium} se perdono; sfavoriti ${cfg.underdogWinMedium > 0 ? '+' : ''}${cfg.underdogWinMedium} se vincono e ${cfg.underdogLossMedium > 0 ? '+' : ''}${cfg.underdogLossMedium} se perdono.`,
     `• Differenza alta: favoriti ${cfg.favoriteWinHigh > 0 ? '+' : ''}${cfg.favoriteWinHigh} se vincono e ${cfg.favoriteLossHigh > 0 ? '+' : ''}${cfg.favoriteLossHigh} se perdono; sfavoriti ${cfg.underdogWinHigh > 0 ? '+' : ''}${cfg.underdogWinHigh} se vincono e ${cfg.underdogLossHigh > 0 ? '+' : ''}${cfg.underdogLossHigh} se perdono.`,
-    `• Bonus partecipazione: ${cfg.participationBonusEnabled ? `${cfg.participationBase > 0 ? '+' : ''}${cfg.participationBase} a partita fino a un massimo di ${cfg.participationMonthlyCap > 0 ? '+' : ''}${cfg.participationMonthlyCap} al mese.` : 'disattivato.'}`,
-    `• Bonus game: ${cfg.wonGamesBonusEnabled ? `${cfg.wonGamesMultiplier > 0 ? '+' : ''}${cfg.wonGamesMultiplier} per ogni game vinto, massimo ${cfg.wonGamesCap} per partita e per giocatore.` : 'disattivato.'}`,
+    `• Bonus partecipazione: ${cfg.participationBonusEnabled ? `${cfg.participationBase > 0 ? '+' : ''}${cfg.participationBase} a partita${cfg.participationMonthlyCapUnlimited ? ' senza limite mensile.' : ` fino a un massimo di ${cfg.participationMonthlyCap > 0 ? '+' : ''}${cfg.participationMonthlyCap} al mese.`}` : 'disattivato.'}`,
+    `• Bonus game: ${cfg.wonGamesBonusEnabled ? `${cfg.wonGamesMultiplier > 0 ? '+' : ''}${cfg.wonGamesMultiplier} per ogni game vinto${cfg.wonGamesCapUnlimited ? ' senza limite per partita.' : `, massimo ${cfg.wonGamesCap} per partita e per giocatore.`}` : 'disattivato.'}`,
     `• Master finale: top ${cfg.masterSize} con almeno ${cfg.masterMinMatches} partite giocate. Le coppie del Master vengono decise dall'organizzazione.`,
     '• Premi: coppia campione del Master, re del ranking (#1), premio fedeltà (più partite), social player (più compagni diversi).',
     '',
@@ -276,8 +280,9 @@ const getParticipantBonus = (
   if (!cfg.participationBonusEnabled || cfg.participationBase === 0) return 0;
   const monthKey = `${playerId}:${getMonthKey(match)}`;
   const currentCount = monthlyCounts.get(monthKey) ?? 0;
-  const currentTotal = currentCount * cfg.participationBase;
   monthlyCounts.set(monthKey, currentCount + 1);
+  if (cfg.participationMonthlyCapUnlimited) return cfg.participationBase;
+  const currentTotal = currentCount * cfg.participationBase;
   if (cfg.participationMonthlyCap <= 0) return 0;
   const remainingAllowance = cfg.participationMonthlyCap - currentTotal;
   if (remainingAllowance <= 0) return 0;
@@ -325,8 +330,13 @@ const buildMatchBreakdown = (
   const team1Won = score1 > score2;
   const team1ResultPoints = getResultPointsForSide(preMatchInfo.band, preMatchInfo.favoriteSide === 1, team1Won, cfg);
   const team2ResultPoints = getResultPointsForSide(preMatchInfo.band, preMatchInfo.favoriteSide === 2, !team1Won, cfg);
-  const team1WonGamesPoints = cfg.wonGamesBonusEnabled && cfg.wonGamesCap > 0 ? Math.min(score1 * cfg.wonGamesMultiplier, cfg.wonGamesCap) : 0;
-  const team2WonGamesPoints = cfg.wonGamesBonusEnabled && cfg.wonGamesCap > 0 ? Math.min(score2 * cfg.wonGamesMultiplier, cfg.wonGamesCap) : 0;
+  const canAwardWonGamesBonus = cfg.wonGamesBonusEnabled && (cfg.wonGamesCapUnlimited || cfg.wonGamesCap > 0);
+  const team1WonGamesPoints = canAwardWonGamesBonus
+    ? (cfg.wonGamesCapUnlimited ? score1 * cfg.wonGamesMultiplier : Math.min(score1 * cfg.wonGamesMultiplier, cfg.wonGamesCap))
+    : 0;
+  const team2WonGamesPoints = canAwardWonGamesBonus
+    ? (cfg.wonGamesCapUnlimited ? score2 * cfg.wonGamesMultiplier : Math.min(score2 * cfg.wonGamesMultiplier, cfg.wonGamesCap))
+    : 0;
   const playedAt = getMatchPlayedAt(match);
 
   const players = [

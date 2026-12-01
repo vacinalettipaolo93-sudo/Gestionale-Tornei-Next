@@ -235,6 +235,7 @@ export interface SummerRankingRulesConfig {
   participationBonusEnabled: boolean;
   participationBase: number;
   participationMonthlyCap: number;
+  participationMonthlyCapUnlimited: boolean;
   participationWeeklyBonus: number;
   participationWeeklyMinMatches: number;
 
@@ -246,6 +247,7 @@ export interface SummerRankingRulesConfig {
   wonGamesBonusEnabled: boolean;
   wonGamesMultiplier: number;
   wonGamesCap: number;
+  wonGamesCapUnlimited: boolean;
 
   inactivityMalusEnabled: boolean;
   inactivityMalusPoints: number;

@@ -39,6 +39,7 @@ export const DEFAULT_RULES_CONFIG: SummerRankingRulesConfig = {
   participationBonusEnabled: true,
   participationBase: 5,
   participationMonthlyCap: 0,
+  participationMonthlyCapUnlimited: false,
   participationWeeklyBonus: 10,
   participationWeeklyMinMatches: 2,
 
@@ -50,6 +51,7 @@ export const DEFAULT_RULES_CONFIG: SummerRankingRulesConfig = {
   wonGamesBonusEnabled: true,
   wonGamesMultiplier: 1,
   wonGamesCap: 0,
+  wonGamesCapUnlimited: false,
 
   inactivityMalusEnabled: true,
   inactivityMalusPoints: 5,
@@ -66,8 +68,10 @@ export const normalizeRulesConfig = (config?: Partial<SummerRankingRulesConfig> 
   ...config,
   drawMode: (config?.drawMode === 'percentage' || config?.drawMode === 'fixed') ? config.drawMode : DEFAULT_RULES_CONFIG.drawMode,
   participationBonusEnabled: config?.participationBonusEnabled ?? DEFAULT_RULES_CONFIG.participationBonusEnabled,
+  participationMonthlyCapUnlimited: config?.participationMonthlyCapUnlimited ?? DEFAULT_RULES_CONFIG.participationMonthlyCapUnlimited,
   gameDiffBonusEnabled: config?.gameDiffBonusEnabled ?? DEFAULT_RULES_CONFIG.gameDiffBonusEnabled,
   wonGamesBonusEnabled: config?.wonGamesBonusEnabled ?? DEFAULT_RULES_CONFIG.wonGamesBonusEnabled,
+  wonGamesCapUnlimited: config?.wonGamesCapUnlimited ?? DEFAULT_RULES_CONFIG.wonGamesCapUnlimited,
   wonGamesMultiplier: Number.isFinite(config?.wonGamesMultiplier) ? Number(config!.wonGamesMultiplier) : DEFAULT_RULES_CONFIG.wonGamesMultiplier,
   participationMonthlyCap: Number.isFinite(config?.participationMonthlyCap) ? Math.max(0, Number(config!.participationMonthlyCap)) : DEFAULT_RULES_CONFIG.participationMonthlyCap,
   wonGamesCap: Number.isFinite(config?.wonGamesCap) ? Math.max(0, Number(config!.wonGamesCap)) : DEFAULT_RULES_CONFIG.wonGamesCap,
