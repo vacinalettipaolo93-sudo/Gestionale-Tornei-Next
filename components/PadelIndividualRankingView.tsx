@@ -616,7 +616,7 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
     setRulesSettingsSuccess(null);
   };
 
-  const toggleRulesConfigFlag = (key: 'participationBonusEnabled' | 'wonGamesBonusEnabled') => {
+  const toggleRulesConfigFlag = (key: 'participationBonusEnabled' | 'participationMonthlyCapUnlimited' | 'wonGamesBonusEnabled' | 'wonGamesCapUnlimited') => {
     setRulesConfigForm(previous => ({ ...previous, [key]: !previous[key] }));
     setRulesSettingsError(null);
     setRulesSettingsSuccess(null);
@@ -1535,7 +1535,11 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                 </label>
                 <label className="space-y-1 text-sm">
                   <span className="text-text-secondary">Cap mensile</span>
-                  <input type="number" min="0" value={rulesConfigForm.participationMonthlyCap} onChange={event => updateRulesConfig('participationMonthlyCap', event.target.value)} className="w-full bg-primary border border-tertiary rounded-lg px-3 py-2 text-text-primary" />
+                  <input type="number" min="0" value={rulesConfigForm.participationMonthlyCap} disabled={rulesConfigForm.participationMonthlyCapUnlimited} onChange={event => updateRulesConfig('participationMonthlyCap', event.target.value)} className="w-full bg-primary border border-tertiary rounded-lg px-3 py-2 text-text-primary disabled:opacity-50" />
+                </label>
+                <label className="flex items-center gap-2 text-sm text-text-secondary">
+                  <input type="checkbox" checked={rulesConfigForm.participationMonthlyCapUnlimited} onChange={() => toggleRulesConfigFlag('participationMonthlyCapUnlimited')} className="accent-accent" />
+                  Senza limite mensile
                 </label>
               </div>
             </div>
@@ -1557,7 +1561,11 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
                 </label>
                 <label className="space-y-1 text-sm">
                   <span className="text-text-secondary">Cap per partita</span>
-                  <input type="number" min="0" value={rulesConfigForm.wonGamesCap} onChange={event => updateRulesConfig('wonGamesCap', event.target.value)} className="w-full bg-primary border border-tertiary rounded-lg px-3 py-2 text-text-primary" />
+                  <input type="number" min="0" value={rulesConfigForm.wonGamesCap} disabled={rulesConfigForm.wonGamesCapUnlimited} onChange={event => updateRulesConfig('wonGamesCap', event.target.value)} className="w-full bg-primary border border-tertiary rounded-lg px-3 py-2 text-text-primary disabled:opacity-50" />
+                </label>
+                <label className="flex items-center gap-2 text-sm text-text-secondary">
+                  <input type="checkbox" checked={rulesConfigForm.wonGamesCapUnlimited} onChange={() => toggleRulesConfigFlag('wonGamesCapUnlimited')} className="accent-accent" />
+                  Senza limite per partita
                 </label>
               </div>
             </div>
