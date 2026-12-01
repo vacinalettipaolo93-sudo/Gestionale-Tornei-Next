@@ -36,6 +36,8 @@ const {
   calculatePadelIndividualRanking,
   createPadelIndividualMasterData,
   getPadelIndividualAutoQualifiedPlayerIds,
+  getPadelIndividualPlayerHistory,
+  getPadelIndividualVisibleMatches,
   normalizePadelIndividualRulesConfig,
 } = await import(padelModuleUrl);
 
@@ -100,6 +102,46 @@ test('balanced band awards +20/-20 to every player on the winning/losing pair', 
   assert.equal(breakdown.band, 'balanced');
   assert.equal(getPlayerBreakdown(breakdown, 'a').resultPoints, 20);
   assert.equal(getPlayerBreakdown(breakdown, 'c').resultPoints, -20);
+});
+
+test('match tabs include all four players and expose other bookings only in the all tab', () => {
+  const ownBooking = { ...createMatch({ id: 'own-booking', team1: ['a', 'b'], team2: ['c', 'd'], score1: null, score2: null }), status: 'scheduled', scheduledTime: '2035-02-01T10:00:00Z' };
+  const otherBooking = { ...ownBooking, id: 'other-booking', team1PlayerIds: ['e', 'f'], team2PlayerIds: ['g', 'h'], player1Id: 'e', player2Id: 'g' };
+  const completed = createMatch({ id: 'completed', team1: ['a', 'b'], team2: ['c', 'd'], score1: 6, score2: 3, completedAt: '2026-01-01T10:00' });
+  const singlesMatch = { id: 'singles', player1Id: 'b', player2Id: 'c', score1: 6, score2: 3, status: 'completed' };
+  const pending = { ...ownBooking, id: 'pending', status: 'pending' };
+  const matches = [ownBooking, otherBooking, completed, singlesMatch, pending];
+  for (const id of ['a', 'b', 'c', 'd']) {
+    assert.deepEqual(getPadelIndividualVisibleMatches(matches, 'booked', false, id).map(match => match.id), ['own-booking']);
+    assert.deepEqual(getPadelIndividualVisibleMatches(matches, 'completed_mine', false, id).map(match => match.id), ['completed']);
+  }
+  assert.equal(getPadelIndividualVisibleMatches(matches, 'booked', true).length, 2);
+  assert.equal(getPadelIndividualVisibleMatches(matches, 'booked', false).length, 0);
+  assert.deepEqual(new Set(getPadelIndividualVisibleMatches(matches, 'all', false, 'b').map(match => match.id)), new Set(['own-booking', 'other-booking', 'completed']));
+});
+
+test('player profile progression follows ranking order and includes partner and opponent points', () => {
+  const players = ['a', 'b', 'c', 'd'].map(id => createPlayer(id, 1000));
+  const matches = [
+    createMatch({ id: 'later', team1: ['c', 'b'], team2: ['a', 'd'], score1: 4, score2: 6, completedAt: '2026-01-02T10:00' }),
+    createMatch({ id: 'first-b', team1: ['a', 'b'], team2: ['c', 'd'], score1: 6, score2: 4, completedAt: '2026-01-01T10:00' }),
+    createMatch({ id: 'first-a', team1: ['a', 'c'], team2: ['b', 'd'], score1: 6, score2: 4, completedAt: '2026-01-01T10:00' }),
+    { ...createMatch({ id: 'booking', team1: ['a', 'b'], team2: ['c', 'd'], score1: null, score2: null }), status: 'scheduled', scheduledTime: '2035-01-01T10:00' },
+  ];
+  const breakdowns = calculatePadelIndividualMatchBreakdowns(players, matches);
+  const ranking = calculatePadelIndividualRanking(players, matches);
+  for (const player of players) {
+    const history = getPadelIndividualPlayerHistory(matches, breakdowns, player.id, 1000);
+    assert.deepEqual(history.map(item => item.match.id), ['first-a', 'first-b', 'later']);
+    assert.equal(history[0].pointsBefore, 1000);
+    assert.equal(history.at(-1).pointsAfter, ranking.find(entry => entry.player.id === player.id).points);
+    assert.ok(history.every(item => item.pointsAfter - item.pointsBefore === item.breakdown.totalPoints));
+  }
+  const history = getPadelIndividualPlayerHistory(matches, breakdowns, 'b', 1000);
+  assert.equal(history[0].breakdown.partnerId, 'd');
+  assert.equal(history[0].breakdown.outcome, 'loss');
+  assert.equal(history[1].breakdown.partnerId, 'a');
+  assert.deepEqual(getPadelIndividualPlayerHistory(matches, breakdowns, 'absent', 500), []);
 });
 
 test('medium-difference favorite win and underdog loss follow the requested values', () => {

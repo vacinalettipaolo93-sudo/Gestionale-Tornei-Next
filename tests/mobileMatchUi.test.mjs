@@ -187,3 +187,27 @@ test('confirmed Padel participant can open a fresh score dialog before selecting
   assert.ok(button, 'the matches tab renders the opening action');
   assert.doesNotMatch(button, /\sdisabled(?:=|[ >])/, 'opening must not require selecting players inside the still-closed dialog');
 });
+
+test('Padel bookings include partners, court information and club contacts without unrelated matches', () => {
+  const source = renderToStaticMarkup(React.createElement(PadelIndividualRankingView, {
+    players: [...players, ...['e', 'f', 'g', 'h'].map(id => ({ ...players[0], id, name: `Player ${id}` }))],
+    rankingData: {
+      slots: [], participantIds: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+      matches: [
+        match('mine', 'b', 'c', { team1PlayerIds: ['b', 'a'], team2PlayerIds: ['c', 'd'], status: 'scheduled', scheduledTime: '2035-06-03T18:00:00Z', location: 'Paitone Arena', field: 'Campo 2' }),
+        match('others', 'e', 'g', { team1PlayerIds: ['e', 'f'], team2PlayerIds: ['g', 'h'], status: 'scheduled' }),
+      ],
+    },
+    isOrganizer: false, loggedInPlayerId: 'a', onSaveRankingData: async () => {}, onPlayerContact() {},
+  }));
+  assert.match(source, /Le mie partite prenotate/);
+  assert.match(source, /Le mie partite completate/);
+  assert.match(source, /Tutte le partite/);
+  assert.match(source, /Paitone Arena/);
+  assert.match(source, /Campo 2/);
+  assert.match(source, /Modifica prenotazione/);
+  assert.match(source, /Annulla prenotazione/);
+  assert.match(source, /href="tel:\+393896556476"/);
+  assert.match(source, /href="https:\/\/wa.me\/393896556476"/);
+  assert.doesNotMatch(source, /Player e|Player f|Player g|Player h/);
+});
