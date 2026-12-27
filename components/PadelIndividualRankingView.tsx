@@ -55,7 +55,7 @@ import {
   recomputePadelIndividualMasterBracket,
   syncPadelIndividualMasterMatches,
 } from '../utils/padelIndividualRanking';
-import { matchIncludesPlayer } from '../utils/rankingEvent';
+import { isValidRankingMatchDateTime, matchIncludesPlayer } from '../utils/rankingEvent';
 import {
   AVAILABILITY_DAYS,
   AVAILABILITY_PERIODS,
@@ -542,12 +542,11 @@ const PadelIndividualRankingView: React.FC<PadelIndividualRankingViewProps> = ({
       return 'Seleziona la data e l’orario della partita.';
     }
     if (!matchForm.completedAt) return 'Inserisci la data della partita.';
-    if (Number.isNaN(new Date(matchForm.completedAt).getTime())) return 'Inserisci una data valida.';
+    if (!isValidRankingMatchDateTime(matchForm.completedAt)) return 'Inserisci una data valida.';
     if (matchForm.mode === 'booking') {
       if (!isAllowedPadelBookingTime(matchForm.completedAt, editingSnapshot.current?.scheduledTime)) {
         return 'Seleziona un orario di inizio tra le 08:00 e le 21:30, ogni mezz’ora.';
       }
-      if (new Date(matchForm.completedAt).getTime() <= Date.now()) return 'Seleziona una data e un orario futuri.';
       if (!matchForm.field) return 'Seleziona il campo della partita.';
       const preservesLegacyBooking = matchForm.editingMatchId
         && matchForm.location === editingSnapshot.current?.location

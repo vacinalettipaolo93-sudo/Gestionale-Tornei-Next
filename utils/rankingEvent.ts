@@ -14,6 +14,9 @@ import {
 
 export type RankingEventType = 'ranking_singolare' | 'ranking_padel_individuale';
 
+export const isValidRankingMatchDateTime = (value: string) =>
+  Number.isFinite(new Date(value).getTime());
+
 export const isRankingEventType = (eventType?: Event['eventType'] | null): eventType is RankingEventType =>
   eventType === 'ranking_singolare' || eventType === 'ranking_padel_individuale';
 
