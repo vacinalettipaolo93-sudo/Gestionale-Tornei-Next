@@ -19,6 +19,7 @@ import {
   type TimeSlot,
 } from '../types';
 import { assertRankingMatchUnchanged } from '../utils/rankingChanges';
+import { isValidRankingMatchDateTime } from '../utils/rankingEvent';
 import {
   calculateSummerRanking,
   calculateSummerRankingMatchBreakdowns,
@@ -1038,12 +1039,8 @@ const SummerRankingView: React.FC<SummerRankingViewProps> = ({
 
     const scheduledTime = `${scheduledDate}T${scheduledHour}`;
     const chosenDate = new Date(scheduledTime);
-    if (Number.isNaN(chosenDate.getTime())) {
+    if (!isValidRankingMatchDateTime(scheduledTime)) {
       setChallengeError('Data o orario non validi.');
-      return;
-    }
-    if (chosenDate.getTime() <= Date.now()) {
-      setChallengeError('Seleziona una data e un orario futuri.');
       return;
     }
 

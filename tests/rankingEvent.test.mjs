@@ -39,9 +39,15 @@ const {
   createEmptyRankingData,
   getEventType,
   getRankingEventLabel,
+  isValidRankingMatchDateTime,
   isRankingEventType,
   normalizeRankingData,
 } = await import(rankingEventModuleUrl);
+
+test('ranking match date validation accepts past dates and rejects invalid dates', () => {
+  assert.equal(isValidRankingMatchDateTime('2001-06-03T18:00'), true);
+  assert.equal(isValidRankingMatchDateTime('not-a-date'), false);
+});
 
 test('label mapping exposes exactly Paitone Arena League for ranking_padel_individuale', () => {
   assert.equal(getRankingEventLabel('ranking_padel_individuale'), 'Paitone Arena League');
